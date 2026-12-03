@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rep</title>
-<meta name="theme-color" content="#07090d">
+<meta name="theme-color" content="#0b1020">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,28 +12,29 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/mona.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<main id="app" aria-live="polite"></main>
+<body class="boot">
+<div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+<main id="app"></main>
 
-<div class="rest" id="rest" role="timer" aria-live="off">
-  <div class="ring2" id="restRing"></div>
-  <div class="grow"><div class="lab" id="restLab">Rest</div><div class="t" id="restT">0:00</div></div>
+<div class="rest glass" id="rest" role="timer" aria-live="off">
+  <div class="clockring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="5"/><circle id="restArc" cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="0"/></svg></div>
+  <div class="grow"><div class="lab" id="restLab">Rest</div><div class="t plate" id="restT">0:00</div></div>
   <button data-act="rest-adj" data-v="-15" aria-label="15 seconds less">−15</button>
   <button data-act="rest-adj" data-v="15" aria-label="15 seconds more">+15</button>
   <button data-act="rest-skip">Skip</button>
 </div>
 
-<nav class="tabs" id="tabs" aria-label="Sections">
-  <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Today</a>
+<nav class="tabs glass pill" id="tabs" aria-label="Sections">
+  <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 7v10M17.5 7v10M3.5 10v4M20.5 10v4M6.5 12h11"/></svg>Today</a>
   <a href="#body" data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M5 9l7 1.5L19 9M12 10.5V15m0 0l-3 6m3-6l3 6"/></svg>Body</a>
   <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg>Progress</a>
-  <a href="#gaffer" data-tab="gaffer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a5 5 0 0 1 5-5h9l2-2v9a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><circle cx="16" cy="12" r="1.6" fill="currentColor"/></svg>Gaffer</a>
+  <a href="#coach" data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg>Atlas</a>
 </nav>
 
-<div class="toast" id="toast"></div>
+<div class="toast glass pill" id="toast" role="status"></div>
 <script type="module" src="js/app.js"></script>
 <script>
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

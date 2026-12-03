@@ -1,14 +1,29 @@
 # Rep: notes for Claude Code
 
-A static PWA with no build step and no framework. It's deployed by GitHub Pages from `main` (root).
+A personal strength-training PWA: plain HTML, CSS and ES modules, with no build step and no framework. It deploys through GitHub Pages from `main` (root). **This repo is public.**
 
-- The program lives in `js/plan.js` as plain data. Most tweaks belong there, not in the UI code.
-- Never rename an exercise `id` that has been logged. Logs link to ids.
-- After changing any file, bump `VERSION` in `sw.js` (and `VERSION` in `js/app.js` for the label) so installed iPhones pick up the update.
-- Keep it offline-first: no external scripts, fonts or APIs. The system font is used on purpose.
-- Data is in localStorage under `rep.v1` (see `store.js`). If the shape changes, migrate it in `load()`. Never drop the user's sessions.
-- No nutrition features: the user tracks food in a different app.
-- Personal/health details live only in the in-app "About me" setting (localStorage), never in the repo: it's public.
-- Jumps, Nordics and max sprints stay off until PT clears them.
-- Design: clean and minimal, one accent (#ff5a1f), light plus automatic dark mode, big tap targets (44px or more), and inputs at 16px or larger so iOS doesn't zoom.
-- To test: run `python3 -m http.server` and open it at 390×844.
+## Where things live
+- `js/plan.js` holds the whole program as data. Most tweaks belong here, not in the UI.
+- `js/logic.js`: cycle phases, auto-adjusted workouts, coach insights (Atlas), the Ask Claude prompt
+- `js/body.js`: Health data, readiness, muscle recovery, training load, plate math, warm-ups, weekly recap
+- `js/app.js`: every screen and interaction · `js/store.js`: localStorage (`rep.v1`) · `js/photos.js`: progress photos in IndexedDB (on the device only)
+
+## Rules
+- Never rename an exercise `id` that has been logged. History links to ids.
+- After changing any file, bump `VERSION` in `sw.js` and in `js/app.js` so installed iPhones pick up the update.
+- Keep it offline-first: no external scripts or CDNs. The font (Mona Sans) is bundled in `fonts/`.
+- If the data shape changes, migrate it in `store.js` `load()`. Never drop the user's sessions.
+- Personal and health details live only in the in-app "About me" setting, never in the repo.
+- Progress photos never leave the device.
+- It's a workout app, not a sport-specific app. Keep the copy and design general.
+- The coach is **Atlas**: a calm mentor who briefly explains the why.
+
+## Design system: "Glass over iron"
+- Liquid Glass panels (`.glass`, `.glass.thick`, `.glass.pill`) float over `.aura`, a moving colour field whose colours and speed come from today's readiness (`setField` in app.js). The background is data, not decoration.
+- Colours: slate `#0b1020`, chalk `#f5f3ee` (text and the primary `.btn.chalk`), fog `#9aa3b5`, fresh `#3ddbb4`, steady `#f2b544`, drained `#f2556b`.
+- Type: Mona Sans. Numbers use `.plate` (font-stretch 125%, weight 800), like the numbers stamped on weight plates.
+- Motion: one entrance on launch. Everything else responds to what the user does (set tick, folding, PR sheen, sheets, rest ring). Respect `prefers-reduced-motion`.
+- No all-caps labels and no middle-dot meta strings. Use sentence case, tap targets of 44px or more, and inputs of 16px or more.
+
+## Testing
+Run `python3 -m http.server`, open the app at 390×844, and click through Today → check-in → workout → finish, plus Body, Progress and Atlas.

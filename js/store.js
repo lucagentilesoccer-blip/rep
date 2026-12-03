@@ -9,6 +9,7 @@ const blank = () => ({
   checkins: [],          // { date, level, areas:[], flags:[] }
   health: {},            // { "2026-12-03": { sleep(min), hrv, rhr, steps, active, kcal, protein, src } }
   loads: [],             // practices/games: { id, date, kind, min, rpe }
+  weights: [],           // bodyweight: { date, lb }
   settings: {
     cycleStart: iso(mondayOf(new Date())),
     fullDay: true,

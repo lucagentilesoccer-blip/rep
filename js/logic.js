@@ -201,6 +201,15 @@ export function insights(date = iso()) {
   else if (ac && ac.ratio < 0.7 && ac.chronic > 600) out.push({ tone: "info", t: "Light week", d: "Load is well below your normal. Good for a deload, but don't let it become a long break." });
   const pr = days7.filter((h) => h.protein).map((h) => h.protein);
   if (pr.length >= 3) { const a = Math.round(pr.reduce((x, y) => x + y, 0) / pr.length), [lo] = P2.rules.protein; out.push(a < lo ? { tone: "watch", t: `Protein averaging ${a} g`, d: `Aim for ${P2.rules.protein.join("-")} g. Add a shake or Greek yogurt after lifting.` } : { tone: "good", t: `Protein averaging ${a} g`, d: "Enough to grow on." }); }
+  // bodyweight trend (goal: slow lean gain)
+  const W = [...(get().weights || [])].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (W.length >= 4 && daysBetween(W[0].date, W[W.length - 1].date) >= 14) {
+    const span = daysBetween(W[0].date, W[W.length - 1].date) / 7, first = W.slice(0, 3).reduce((a, x) => a + x.lb, 0) / Math.min(3, W.length), last = W.slice(-3).reduce((a, x) => a + x.lb, 0) / Math.min(3, W.length);
+    const rate = (last - first) / span;
+    if (rate < 0.2) out.push({ tone: "watch", t: `Weight is flat (${rate >= 0 ? "+" : ""}${rate.toFixed(1)} lb a week)`, d: "To add size you need a small surplus. Try roughly 150 more calories a day for two weeks and see what moves." });
+    else if (rate > 1) out.push({ tone: "watch", t: `Gaining ${rate.toFixed(1)} lb a week`, d: "That's quicker than muscle can be built, so some of it is fat. Aim for about half a pound a week." });
+    else out.push({ tone: "good", t: `Gaining ${rate.toFixed(1)} lb a week`, d: "A steady, lean pace. Keep it here." });
+  }
   // consistency
   const st = streak(date);
   if (st >= 2) out.push({ tone: "good", t: `${st}-week streak`, d: "Consistency is the #1 soreness fix. Keep it going." });
@@ -226,7 +235,7 @@ export function claudePrompt(question, date = iso()) {
   const hl = Array.from({ length: 7 }, (_, i) => iso(new Date(parse(date) - i * 864e5))).map((d) => { const h = healthOn(d); if (!h) return null; return `${d}: ${[h.sleep && `sleep ${hm(h.sleep)}`, h.hrv && `HRV ${Math.round(h.hrv)}`, h.rhr && `RHR ${Math.round(h.rhr)}`, h.kcal && `${Math.round(h.kcal)} kcal`, h.protein && `${Math.round(h.protein)} g protein`].filter(Boolean).join(", ")}`; }).filter(Boolean).join("\n") || "no Apple Health data yet";
   const ld = get().loads.filter((l) => l.date >= from).map((l) => `${l.date} ${l.kind} ${l.min} min @ effort ${l.rpe}/10`).join("\n") || "none logged";
   const rd = readiness(date);
-  return `You're Gaffer, my strength coach. Be direct and practical, short bullets. Keep my hip and quad safe and flag anything my PT should hear about.
+  return `You're Atlas, my calm, practical strength coach. Explain the why briefly, use short bullets. Respect the injuries and PT rules in About me, and flag anything my physical therapist should hear about.
 
 ABOUT ME
 ${get().settings.about || P.about || "(not filled in)"}
@@ -253,7 +262,7 @@ ${ld}
 
 READINESS TODAY: ${rd ? `${rd.score}/100 (${rd.t})` : "not enough data"}
 
-WHAT MY APP'S COACH NOTICED
+WHAT ATLAS (MY APP'S COACH) NOTICED
 ${ins}
 
 MY QUESTION

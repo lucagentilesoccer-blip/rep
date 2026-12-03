@@ -203,9 +203,9 @@ export const PLAN = {
 
   // Red flags from the PT + research. Any one of these = stop.
   redFlags: [
-    "Sharp pinching, catching, or locking in the hip",
+    "Sharp pinching, catching, or locking in a joint",
     "Groin pain",
-    "Quad 'pop', bruising, a dent, or weak kicking",
+    "A 'pop', bruising, or a dent in a muscle",
     "Dark tea- or cola-colored urine",
     "Big swelling or unusual weakness",
   ],
