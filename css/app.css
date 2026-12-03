@@ -266,6 +266,39 @@ table.mini td:last-child { text-align: right; font-variant-numeric: tabular-nums
 .photos figcaption { position: absolute; left: 8px; bottom: 6px; font-size: 12px; font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
 .photos label { display: grid; place-items: center; aspect-ratio: 3/4; border-radius: 16px; border: 1.5px dashed rgba(255, 255, 255, .2); color: var(--fog); font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; padding: 8px; }
 
+/* anatomy */
+.bodymap .mu { transition: fill-opacity .6s var(--ease), fill .6s; cursor: pointer; filter: drop-shadow(0 0 6px rgba(255, 255, 255, .08)); }
+.bodymap svg path[data-act] { cursor: pointer; }
+.bodymap svg { overflow: visible; }
+body.enter .bodymap .mu, .bodymap .mu { animation: glowin 1s var(--ease) both; }
+@keyframes glowin { from { fill-opacity: 0; } }
+.volscale { width: 80px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(201, 184, 255, .3), #c9b8ff, #f5f3ee); }
+button.mrow { width: 100%; text-align: left; }
+/* library + builder */
+.search { width: 100%; height: 50px; padding: 0 20px; font-size: 16px; border: 1px solid var(--edge); color: var(--chalk); }
+.search::placeholder { color: var(--fog); }
+.titlein { width: 100%; background: none; border: 0; font: 720 34px/1.1 var(--font); font-stretch: 110%; letter-spacing: -.02em; padding: 0 4px; }
+.subin { width: 100%; background: none; border: 0; font-size: 16px; color: var(--fog); padding: 4px 4px 0; }
+.titlein:focus, .subin:focus { outline: none; }
+.bx { padding: 14px 16px; }
+.bx.ss { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+.bxrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.bxrow label { display: grid; gap: 4px; font-size: 12.5px; color: var(--fog); }
+.bxrow input { height: 42px; border: 0; border-radius: 12px; background: var(--well); text-align: center; font-size: 16px; }
+.mini-step { display: flex; align-items: center; justify-content: space-between; height: 42px; border-radius: 12px; background: var(--well); color: var(--chalk); }
+.mini-step button { width: 34px; height: 42px; font-size: 18px; color: var(--fog); }
+.mini-step b { font-size: 14px; }
+.mini-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--fog); font-size: 17px; }
+.mini-btn svg { width: 16px; height: 16px; } .mini-btn[disabled] { opacity: .25; }
+.sslink { margin-top: 10px; font-size: 13.5px; font-weight: 600; color: var(--fog); padding: 7px 12px; border-radius: 999px; background: var(--well); }
+.sslink[aria-pressed="true"] { background: rgba(201, 184, 255, .2); color: #d9ccff; }
+.fld select { flex: 1; max-width: none; }
+/* supersets in the workout */
+.ex.ss-top { margin-bottom: 4px; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; border-left: 3px solid #c9b8ff; }
+.ex.ss-bot { border-top-left-radius: 10px; border-top-right-radius: 10px; border-left: 3px solid #c9b8ff; }
+.sstag { display: inline-block; font-size: 12.5px; font-weight: 650; color: #d9ccff; background: rgba(201, 184, 255, .16); padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
+.ex-h h3 button { font: inherit; color: inherit; }
+
 /* recap */
 .recap { padding: 22px; }
 .recap .rbig { font-size: 52px; line-height: .95; margin-top: 4px; }

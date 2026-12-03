@@ -52,7 +52,7 @@ export const PLAN = {
   sessions: {
     // ── LIFTS ───────────────────────────────────────────
     A: {
-      kind: "lift", title: "Upper A", sub: "Chest · back · shoulders · arms",
+      kind: "lift", title: "Upper A", sub: "Chest, back, shoulders and arms",
       tip: "Lift 3+ hrs before GK practice so your hands and shoulders are fresh.",
       ex: [
         { id: "smith-incline", name: "Smith incline press", sets: 3, reps: "6-10", rir: "1-2", rest: 120, group: "upper", log: true, bar: true, muscles: ["chest", "shoulders", "triceps"], alts: [{ id: "low-cable-press", name: "Low-to-high cable press" }, { id: "incline-pushup", name: "Deficit push-up" }] },
@@ -98,7 +98,7 @@ export const PLAN = {
       ],
     },
     minimum: {
-      kind: "lift", title: "Minimum session", sub: "20 min · keeps the habit alive",
+      kind: "lift", title: "Minimum session", sub: "20 minutes that keep the habit alive",
       tip: "2 exercises × 2 sets, 3 reps short. A short session beats skipping.",
       ex: [
         { id: "smith-flat", name: "Smith flat press", sets: 2, reps: "8-10", rir: "3", rest: 90, group: "upper", log: true, bar: true, muscles: ["chest", "triceps", "shoulders"] },
@@ -130,7 +130,7 @@ export const PLAN = {
       ],
     },
     ptCore: {
-      kind: "routine", title: "PT core trio", sub: "Morning · 10 min",
+      kind: "routine", title: "PT core trio", sub: "Morning, 10 minutes",
       ex: [
         { id: "side-plank", name: "Side plank + top leg lift", reps: "3 × 8 / side", group: "core" },
         { id: "copenhagen", name: "Modified Copenhagen plank", reps: "3 × 20 s / side", secs: 20, group: "core" },
@@ -138,7 +138,7 @@ export const PLAN = {
       ],
     },
     ptCoreEasy: {
-      kind: "routine", title: "PT core, easy", sub: "Morning · stay fresh for the weekend",
+      kind: "routine", title: "PT core, easy", sub: "Morning, easy so you stay fresh",
       ex: [
         { id: "side-plank", name: "Side plank + top leg lift", reps: "2 × 8 / side", group: "core" },
         { id: "copenhagen", name: "Modified Copenhagen plank", reps: "2 × 20 s / side", secs: 20, group: "core" },
@@ -146,7 +146,7 @@ export const PLAN = {
       ],
     },
     ptLegs: {
-      kind: "routine", title: "PT legs, light", sub: "Morning · bodyweight, smooth reps",
+      kind: "routine", title: "PT legs, light", sub: "Morning, bodyweight and smooth reps",
       ex: [
         { id: "pt-rfess", name: "Rear-foot elevated split squat", reps: "2 × 8 / side", group: "legs" },
         { id: "pt-slrdl", name: "Single-leg RDL", reps: "2 × 8 / side", group: "legs" },
@@ -154,7 +154,7 @@ export const PLAN = {
       ],
     },
     abs: {
-      kind: "routine", title: "Abs", sub: "Morning · your one loaded ab day",
+      kind: "routine", title: "Abs", sub: "Morning, your one loaded ab day",
       tip: "Add weight or reps each week. Rest 45-60 s.",
       ex: [
         { id: "cable-crunch", name: "Kneeling cable crunch", reps: "3 × 10-15", group: "core" },

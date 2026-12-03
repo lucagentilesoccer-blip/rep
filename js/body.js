@@ -144,3 +144,13 @@ export function recap(date = iso()) {
   const practices = get().loads.filter((l) => l.date >= mon && l.date <= sun && l.kind !== "game").length;
   return { mon, sun, lifts: L.length, sets, vol: Math.round(vol), prs, sleep: avg(sl), ready: avg(rd), games, practices, streak: streak(date) };
 }
+
+// ── weekly hard sets per muscle (main muscle 1, others 0.5) ──
+export function muscleSets(days = 7, now = Date.now()) {
+  const out = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
+  for (const s of lifts()) {
+    if ((now - (s.endedAt || s.startedAt)) / 864e5 > days) continue;
+    for (const e of s.ex) { const n = e.sets.filter((x) => x.done).length; (e.muscles || exMuscles(e.id)).forEach((m, i) => { if (out[m] != null) out[m] += n * (i === 0 ? 1 : 0.5); }); }
+  }
+  return out;
+}
