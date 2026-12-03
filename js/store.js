@@ -7,13 +7,17 @@ const blank = () => ({
   active: null,          // workout in progress
   checks: {},            // routine ticks: { "2026-12-03:ptCore": ["side-plank", ...] }
   checkins: [],          // { date, level, areas:[], flags:[] }
+  health: {},            // { "2026-12-03": { sleep(min), hrv, rhr, steps, active, kcal, protein, src } }
+  loads: [],             // practices/games: { id, date, kind, min, rpe }
   settings: {
     cycleStart: iso(mondayOf(new Date())),
     fullDay: true,
     sound: true,
     wake: true,
-    games: {},
-    about: "",           // "About me" for Ask Claude. Stays on this phone.           // { "2026-12-05": 0|1|2 } weekend game count per weekend
+    games: {},           // { "2026-12-05": 0|1|2 } weekend game count per weekend
+    about: "",           // "About me" for Ask Claude. Stays on this phone.
+    bar: 35,             // empty bar weight (lb)
+    plates: [45, 25, 10],// plates you own (lb, each)
   },
   planOverride: null,    // edited plan JSON from Settings
 });

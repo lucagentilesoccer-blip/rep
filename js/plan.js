@@ -16,6 +16,11 @@
 //    full    true = only on "Full day" (dropped on "Short day")
 //    secs    for timed holds: a hold timer in seconds
 //    note    small cue under the name
+//    muscles worked, main one first: chest shoulders biceps triceps upperback lats core
+//            glutes quads hamstrings adductors calves   (drives the recovery map)
+//    bar     true = Smith/barbell: plate calculator, warm-ups, weights rounded to your plates
+//    inc     lb to add when you beat the rep range (default: next plate jump for bars, 5 for cables)
+//    alts    swaps if something pinches or the station is busy: [{ id, name }]
 //
 //  Session kinds:  "lift" (logged, counts toward progress) | "routine" (checklist)
 
@@ -50,56 +55,56 @@ export const PLAN = {
       kind: "lift", title: "Upper A", sub: "Chest · back · shoulders · arms",
       tip: "Lift 3+ hrs before GK practice so your hands and shoulders are fresh.",
       ex: [
-        { id: "smith-incline", name: "Smith incline press", sets: 3, reps: "6-10", rir: "1-2", rest: 120, group: "upper", log: true },
-        { id: "cable-row", name: "Cable row", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true },
-        { id: "lat-raise", name: "Cable lateral raise", sets: 3, reps: "12-15", rir: "1-2", rest: 60, group: "upper", log: true },
-        { id: "cable-curl", name: "Cable curl", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true },
-        { id: "pushdown", name: "Cable pushdown", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true },
+        { id: "smith-incline", name: "Smith incline press", sets: 3, reps: "6-10", rir: "1-2", rest: 120, group: "upper", log: true, bar: true, muscles: ["chest", "shoulders", "triceps"], alts: [{ id: "low-cable-press", name: "Low-to-high cable press" }, { id: "incline-pushup", name: "Deficit push-up" }] },
+        { id: "cable-row", name: "Cable row", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true, muscles: ["upperback", "lats", "biceps"], alts: [{ id: "smith-row", name: "Smith bent-over row" }, { id: "inverted-row", name: "Inverted row (Smith bar)" }] },
+        { id: "lat-raise", name: "Cable lateral raise", sets: 3, reps: "12-15", rir: "1-2", rest: 60, group: "upper", log: true, muscles: ["shoulders"], alts: [{ id: "band-lat-raise", name: "Band lateral raise" }] },
+        { id: "cable-curl", name: "Cable curl", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true, muscles: ["biceps"], alts: [{ id: "barbell-curl", name: "Barbell curl" }] },
+        { id: "pushdown", name: "Cable pushdown", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true, muscles: ["triceps"], alts: [{ id: "oh-cable-ext", name: "Overhead cable extension" }] },
       ],
     },
     B: {
       kind: "lift", title: "Legs + pull", sub: "Main leg day",
       tip: "Squats and RDLs end 2-3 reps short, 2 sec on the way down. Carbs + protein after, lights out by 10.",
       ex: [
-        { id: "smith-squat", name: "Smith squat", sets: 3, reps: "6-8", rir: "2-3", rest: 150, group: "legs", log: true, note: "Pain-free depth. Stop any rep that pinches." },
-        { id: "rdl", name: "Romanian deadlift", sets: 2, reps: "8", rir: "3", rest: 120, group: "legs", log: true, note: "Stop at a firm hamstring stretch." },
-        { id: "lat-pulldown", name: "Lat pulldown", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true },
-        { id: "hip-thrust", name: "Hip thrust", sets: 3, reps: "8-10", rir: "1-2", rest: 90, group: "legs", log: true, full: true },
-        { id: "calf-raise", name: "Calf raise", sets: 3, reps: "10-12", rir: "1-2", rest: 60, group: "legs", log: true, full: true },
+        { id: "smith-squat", name: "Smith squat", sets: 3, reps: "6-8", rir: "2-3", rest: 150, group: "legs", log: true, bar: true, note: "Pain-free depth. Stop any rep that pinches.", muscles: ["quads", "glutes", "adductors"], alts: [{ id: "smith-box-squat", name: "Smith box squat (to bench)" }, { id: "smith-split-squat", name: "Smith split squat" }] },
+        { id: "rdl", name: "Romanian deadlift", sets: 2, reps: "8", rir: "3", rest: 120, group: "legs", log: true, bar: true, note: "Stop at a firm hamstring stretch.", muscles: ["hamstrings", "glutes", "upperback"], alts: [{ id: "cable-pull-through", name: "Cable pull-through" }, { id: "sl-rdl", name: "Single-leg RDL" }] },
+        { id: "lat-pulldown", name: "Lat pulldown", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true, muscles: ["lats", "biceps"], alts: [{ id: "pullup", name: "Pull-up" }] },
+        { id: "hip-thrust", name: "Hip thrust", sets: 3, reps: "8-10", rir: "1-2", rest: 90, group: "legs", log: true, full: true, bar: true, muscles: ["glutes", "hamstrings"], alts: [{ id: "glute-bridge-bb", name: "Barbell glute bridge (floor)" }] },
+        { id: "calf-raise", name: "Calf raise", sets: 3, reps: "10-12", rir: "1-2", rest: 60, group: "legs", log: true, full: true, bar: true, muscles: ["calves"] },
       ],
     },
     C: {
       kind: "lift", title: "Upper C", sub: "Upper + arms",
       tip: "No legs, so you're fresh for the weekend.",
       ex: [
-        { id: "smith-flat", name: "Smith flat press", sets: 3, reps: "6-10", rir: "1-2", rest: 120, group: "upper", log: true },
-        { id: "cable-row", name: "Cable row", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true },
-        { id: "lat-raise", name: "Cable lateral raise", sets: 3, reps: "12-15", rir: "1-2", rest: 60, group: "upper", log: true },
-        { id: "face-pull", name: "Face pull", sets: 2, reps: "15", rir: "1-2", rest: 60, group: "upper", log: true, full: true },
-        { id: "cable-curl", name: "Cable curl", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true },
-        { id: "pushdown", name: "Cable pushdown", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true },
-        { id: "knee-raise", name: "Hanging knee raise", sets: 3, reps: "10", rir: "1-2", rest: 60, group: "core", log: true, full: true },
+        { id: "smith-flat", name: "Smith flat press", sets: 3, reps: "6-10", rir: "1-2", rest: 120, group: "upper", log: true, bar: true, muscles: ["chest", "triceps", "shoulders"], alts: [{ id: "cable-press", name: "Standing cable press" }, { id: "pushup", name: "Push-up" }] },
+        { id: "cable-row", name: "Cable row", sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: "upper", log: true, muscles: ["upperback", "lats", "biceps"], alts: [{ id: "smith-row", name: "Smith bent-over row" }, { id: "inverted-row", name: "Inverted row (Smith bar)" }] },
+        { id: "lat-raise", name: "Cable lateral raise", sets: 3, reps: "12-15", rir: "1-2", rest: 60, group: "upper", log: true, muscles: ["shoulders"], alts: [{ id: "band-lat-raise", name: "Band lateral raise" }] },
+        { id: "face-pull", name: "Face pull", sets: 2, reps: "15", rir: "1-2", rest: 60, group: "upper", log: true, full: true, muscles: ["shoulders", "upperback"] },
+        { id: "cable-curl", name: "Cable curl", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true, muscles: ["biceps"], alts: [{ id: "barbell-curl", name: "Barbell curl" }] },
+        { id: "pushdown", name: "Cable pushdown", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "upper", log: true, full: true, muscles: ["triceps"], alts: [{ id: "oh-cable-ext", name: "Overhead cable extension" }] },
+        { id: "knee-raise", name: "Hanging knee raise", sets: 3, reps: "10", rir: "1-2", rest: 60, group: "core", log: true, full: true, muscles: ["core"] },
       ],
     },
     D: {
       kind: "lift", title: "Legs D + speed", sub: "No-game weekends only",
       tip: "Accelerations only once your PT OKs them.",
       ex: [
-        { id: "rfess", name: "Rear-foot split squat", sets: 3, reps: "8 / side", rir: "2", rest: 90, group: "legs", log: true },
-        { id: "sl-rdl", name: "Single-leg RDL", sets: 2, reps: "8 / side", rir: "2", rest: 75, group: "legs", log: true },
-        { id: "hip-thrust", name: "Hip thrust", sets: 3, reps: "8", rir: "1-2", rest: 90, group: "legs", log: true },
-        { id: "calf-raise", name: "Calf raise", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "legs", log: true, full: true },
-        { id: "accel", name: "Accelerations 10-20 m @ 85-90%", sets: 5, reps: "1", rest: 75, group: "legs", log: false, full: true, note: "Walk back. Needs PT clearance." },
+        { id: "rfess", name: "Rear-foot split squat", sets: 3, reps: "8 / side", rir: "2", rest: 90, group: "legs", log: true, muscles: ["quads", "glutes", "adductors"] },
+        { id: "sl-rdl", name: "Single-leg RDL", sets: 2, reps: "8 / side", rir: "2", rest: 75, group: "legs", log: true, muscles: ["hamstrings", "glutes"] },
+        { id: "hip-thrust", name: "Hip thrust", sets: 3, reps: "8", rir: "1-2", rest: 90, group: "legs", log: true, bar: true, muscles: ["glutes", "hamstrings"] },
+        { id: "calf-raise", name: "Calf raise", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "legs", log: true, full: true, bar: true, muscles: ["calves"] },
+        { id: "accel", name: "Accelerations 10-20 m @ 85-90%", sets: 5, reps: "1", rest: 75, group: "legs", log: false, full: true, note: "Walk back. Needs PT clearance.", muscles: ["quads", "hamstrings", "calves"] },
       ],
     },
     minimum: {
       kind: "lift", title: "Minimum session", sub: "20 min · keeps the habit alive",
       tip: "2 exercises × 2 sets, 3 reps short. A short session beats skipping.",
       ex: [
-        { id: "smith-flat", name: "Smith flat press", sets: 2, reps: "8-10", rir: "3", rest: 90, group: "upper", log: true },
-        { id: "cable-row", name: "Cable row", sets: 2, reps: "10-12", rir: "3", rest: 90, group: "upper", log: true },
-        { id: "hip-thrust", name: "Hip thrust", sets: 2, reps: "10", rir: "3", rest: 90, group: "legs", log: true },
-        { id: "calf-raise", name: "Calf raise", sets: 2, reps: "12", rir: "3", rest: 60, group: "legs", log: true },
+        { id: "smith-flat", name: "Smith flat press", sets: 2, reps: "8-10", rir: "3", rest: 90, group: "upper", log: true, bar: true, muscles: ["chest", "triceps", "shoulders"] },
+        { id: "cable-row", name: "Cable row", sets: 2, reps: "10-12", rir: "3", rest: 90, group: "upper", log: true, muscles: ["upperback", "lats", "biceps"] },
+        { id: "hip-thrust", name: "Hip thrust", sets: 2, reps: "10", rir: "3", rest: 90, group: "legs", log: true, bar: true, muscles: ["glutes", "hamstrings"] },
+        { id: "calf-raise", name: "Calf raise", sets: 2, reps: "12", rir: "3", rest: 60, group: "legs", log: true, bar: true, muscles: ["calves"] },
       ],
     },
 
@@ -187,7 +192,13 @@ export const PLAN = {
     restartDays: 7,    // a gap this long triggers the restart ramp
     legGapDays: 8,     // coach warns if legs go this long untrained
     weeklySetTarget: { legs: [8, 15], upper: [10, 18], core: [4, 10] },
-    increment: 5,      // lb to add when every set hits the top of the range
+    increment: 5,      // lb to add on cable/machine lifts when every set hits the top of the range
+    sleepTarget: 8.5,  // hours. Teens need 8-10.
+    protein: [130, 150], // g/day. Only shown if your food app writes to Apple Health.
+    // hours for a muscle to fully recover after a hard session
+    recoverHours: { quads: 72, hamstrings: 72, glutes: 72, adductors: 72, calves: 48, chest: 48, upperback: 48, lats: 48, shoulders: 48, biceps: 36, triceps: 36, core: 36 },
+    // soccer counts as leg work on the recovery map
+    sportMuscles: ["quads", "hamstrings", "glutes", "adductors", "calves"],
   },
 
   // Red flags from the PT + research. Any one of these = stop.

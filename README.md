@@ -1,6 +1,6 @@
 # Rep
 
-A personal training app: today's plan, set logging, rest timer, soreness check-in, progress charts and a coach. Installable on iPhone, works offline, and keeps all data on the phone.
+A personal training app: readiness score, set logging with plate math and warm-ups, rest timer, soreness check-in, muscle recovery map, training load, weekly recap, and Gaffer, the built-in coach. Installable on iPhone, works offline, and keeps all data on the phone.
 
 **Live:** https://lucagentilesoccer-blip.github.io/rep/
 
@@ -18,6 +18,7 @@ A personal training app: today's plan, set logging, rest timer, soreness check-i
 | File | What it does |
 |---|---|
 | `js/plan.js` | The whole program as data. Start here. |
+| `js/body.js` | Apple Health data, readiness score, muscle recovery map, training load, plate math, warm-ups, weekly recap |
 | `js/logic.js` | Cycle phase, auto-adjusted workouts (ramp, deload, restart, soreness), coach insights, Ask Claude prompt |
 | `js/app.js` | Screens and taps |
 | `js/store.js` | Saving to the phone (localStorage) |
@@ -29,3 +30,6 @@ No build step: plain HTML, CSS and JavaScript modules. To preview locally, run `
 
 ## Data
 Everything is saved on your phone. Use Settings → Export backup now and then. Import it on a new phone or after clearing Safari.
+
+## Apple Health
+Web apps can't read Apple Health directly. Rep pulls Health data as JSON from a sync address (Settings → Apple Health sync). The plan is for a Mac mini to receive the Watch data and serve it there. The format is `[{ "date": "2026-12-03", "sleep": 452, "hrv": 71, "rhr": 52, "protein": 140, "kcal": 2600 }]` (sleep in minutes or hours). Until that's running, enter the numbers by hand.

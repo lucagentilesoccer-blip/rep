@@ -1,5 +1,6 @@
 // Training logic: cycle phase, auto-adjusted workouts, history, coach insights.
 import { get, plan, iso, parse, daysBetween, mondayOf } from "./store.js";
+import { readiness, loadable, nextLoadable, healthOn, acwr, hm } from "./body.js";
 
 // ── cycle ────────────────────────────────────────────
 export function cycleInfo(date = iso()) {
@@ -60,7 +61,7 @@ export function loggedExercises() {
 }
 
 // ── build a workout with every auto-adjustment ───────
-export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = true } = {}) {
+export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = true, ready = null } = {}) {
   const P = plan(), R = P.rules, S = P.sessions[key];
   if (!S) return null;
   const notes = [];
@@ -80,9 +81,12 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
   const legsStale = isLift && !restart && legGap && daysBetween(legGap, date) >= 7;
   if (legsStale && S.ex.some((e) => e.group === "legs")) notes.push({ tone: "watch", t: "Legs haven't trained in a week", d: "One fewer set on leg lifts to keep soreness down." });
   const sore = level > R.soreGreen && level <= R.soreYellow;
+  const drained = isLift && ready != null && ready < 50 && !sore;
+  if (drained) notes.push({ tone: "warn", t: `Readiness ${ready}`, d: "Your body's behind on recovery. Half sets, 3-4 reps in reserve, no PR attempts." });
   if (sore) notes.push({ tone: "watch", t: `Soreness ${level}/10`, d: areas.length ? `Half sets on ${areas.join(" + ")}, 3-4 reps in reserve.` : "Half sets everywhere, 3-4 reps in reserve." });
 
-  const ex = S.ex.filter((e) => full || !e.full).map((e) => {
+  const ex = S.ex.filter((e) => full || !e.full).map((e0) => {
+    const e = { ...e0 };
     let sets = e.sets || 0, rir = e.rir || "";
     if (S.kind === "lift" && sets) {
       if (isLift && cyc.phase === "ramp") { sets = Math.min(sets, 2); rir = "3-4"; }
@@ -91,6 +95,7 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
       if (restart?.cap) { sets = Math.min(sets, restart.cap); rir = restart.rir; }
       if (legsStale && e.group === "legs") sets -= 1;
       if (sore && (!areas.length || areas.includes(e.group))) { sets = Math.ceil(sets / 2); rir = "3-4"; }
+      if (drained) { sets = Math.ceil(sets / 2); rir = "3-4"; }
       sets = Math.max(1, sets);
     }
     const prev = e.log ? prevSets(e.id, iso(new Date(parse(date) - 864e5))) : null;
@@ -98,9 +103,10 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
     if (prev) {
       const topW = Math.max(...prev.sets.map((x) => x.w));
       const hit = prev.sets.every((x) => x.r >= topRep(e.reps));
-      target = hit && factor === 1 ? topW + R.increment : topW;
-      if (hit && factor === 1) why = `Hit the top of the range last time → +${R.increment}`;
-      if (factor < 1 && topW) { target = Math.round((topW * factor) / 2.5) * 2.5; why = `Restart weight (${Math.round((1 - factor) * 100)}% lighter)`; }
+      const up = e.bar ? nextLoadable(topW) : topW + (e.inc || R.increment);
+      target = hit && factor === 1 && !drained ? up : topW;
+      if (hit && factor === 1 && !drained) why = `You hit the top of the range last time, so go up ${up - topW} lb.`;
+      if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
     }
     const rows = Array.from({ length: S.kind === "lift" ? sets : 0 }, (_, i) => ({
       w: target ?? "", r: "", done: false, ghost: prev?.sets[i] ? `${prev.sets[i].w || "BW"}×${prev.sets[i].r}` : "",
@@ -163,15 +169,17 @@ export function insights(date = iso()) {
     else if (avg <= 3) out.push({ tone: "good", t: `Soreness averaging ${avg.toFixed(1)}/10`, d: "Your body has adapted. If sessions feel easy, add a set to one exercise per muscle." });
   }
   // PRs, ready-to-progress, stalls
+  const prs = [];
   for (const { id, name } of loggedExercises()) {
     const h = exerciseHistory(id); if (h.length < 2) continue;
     const lastH = h[h.length - 1], prior = Math.max(...h.slice(0, -1).map((x) => x.e1rm));
-    if (lastH.e1rm > prior && daysBetween(lastH.date, date) <= 14) out.push({ tone: "good", t: `PR: ${name}`, d: `${lastH.best.w} lb × ${lastH.best.r} (est. max ${lastH.e1rm} lb, up from ${prior}).` });
+    if (lastH.e1rm > prior && daysBetween(lastH.date, date) <= 14) prs.push({ name, gain: lastH.e1rm - prior, txt: `${name} ${lastH.best.w}×${lastH.best.r}` });
     if (h.length >= 4) {
       const l4 = h.slice(-4).map((x) => x.e1rm);
       if (Math.max(...l4.slice(1)) <= l4[0] && daysBetween(lastH.date, date) <= 21) out.push({ tone: "watch", t: `${name} has stalled`, d: "No progress in 4 sessions. Try 2 more reps per set before adding weight, or swap the variation for a cycle." });
     }
   }
+  if (prs.length) { prs.sort((a, b) => b.gain - a.gain); out.push({ tone: "good", t: prs.length === 1 ? `New PR: ${prs[0].name}` : `${prs.length} PRs in the last 2 weeks`, d: `${prs.slice(0, 3).map((p) => p.txt).join(", ")}${prs.length > 3 ? `, and ${prs.length - 3} more` : ""}. The plan is working.` }); }
   // weekly volume
   if (L.length >= 2) {
     const v = setsByGroup(7, date);
@@ -181,6 +189,18 @@ export function insights(date = iso()) {
       else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets this week`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
     }
   }
+  // body: sleep, HRV, load, fuel
+  const P2 = plan(), days7 = Array.from({ length: 7 }, (_, i) => healthOn(iso(new Date(parse(date) - i * 864e5)))).filter(Boolean);
+  const sl = days7.filter((h) => h.sleep).map((h) => h.sleep / 60);
+  if (sl.length >= 3) { const a = sl.reduce((x, y) => x + y, 0) / sl.length; if (a < P2.rules.sleepTarget - 0.5) out.push({ tone: "watch", t: `Sleep averaging ${a.toFixed(1)} h`, d: `Target is ${P2.rules.sleepTarget}. Sleep is when the muscle actually gets built, and short sleep makes soreness worse. Lights out 30 min earlier.` }); else out.push({ tone: "good", t: `Sleep averaging ${a.toFixed(1)} h`, d: "Right where growth happens. Keep the bedtime." }); }
+  const hv = days7.slice(0, 3).filter((h) => h.hrv).map((h) => h.hrv);
+  const r0 = readiness(date);
+  if (r0 && r0.key === "low") out.push({ tone: "warn", t: `Readiness ${r0.score} today`, d: "Swap to the minimum session or recovery. One easy day now beats three sore ones." });
+  const ac = acwr(date);
+  if (ac && ac.ratio > 1.5) out.push({ tone: "warn", t: "Load spike", d: `This week's load is ${ac.ratio.toFixed(1)}× your 4-week average. Spikes like this are when soft-tissue injuries happen. Trim sets until it settles.` });
+  else if (ac && ac.ratio < 0.7 && ac.chronic > 600) out.push({ tone: "info", t: "Light week", d: "Load is well below your normal. Good for a deload, but don't let it become a long break." });
+  const pr = days7.filter((h) => h.protein).map((h) => h.protein);
+  if (pr.length >= 3) { const a = Math.round(pr.reduce((x, y) => x + y, 0) / pr.length), [lo] = P2.rules.protein; out.push(a < lo ? { tone: "watch", t: `Protein averaging ${a} g`, d: `Aim for ${P2.rules.protein.join("-")} g. Add a shake or Greek yogurt after lifting.` } : { tone: "good", t: `Protein averaging ${a} g`, d: "Enough to grow on." }); }
   // consistency
   const st = streak(date);
   if (st >= 2) out.push({ tone: "good", t: `${st}-week streak`, d: "Consistency is the #1 soreness fix. Keep it going." });
@@ -203,7 +223,10 @@ export function claudePrompt(question, date = iso()) {
   const log = lifts().filter((s) => s.date >= from).map((s) => `${s.date} ${s.title}${s.soreness != null ? ` (sore ${s.soreness}/10)` : ""}: ` + s.ex.filter((e) => e.sets.some((x) => x.done)).map((e) => `${e.name} ${e.sets.filter((x) => x.done).map((x) => (e.log === false ? "✓" : `${x.w || "BW"}x${x.r}`)).join(",")}`).join("; ")).join("\n") || "No lifts logged in the last 4 weeks.";
   const ck = get().checkins.filter((x) => x.date >= from).map((x) => `${x.date}: ${x.level}/10${x.areas?.length ? " " + x.areas.join("+") : ""}${x.flags?.length ? " FLAG: " + x.flags.join(", ") : ""}`).join("\n") || "none";
   const ins = insights(date).map((i) => `- ${i.t}: ${i.d}`).join("\n") || "none";
-  return `You're my strength coach. Be direct and practical, short bullets. Keep my hip and quad safe and flag anything my PT should hear about.
+  const hl = Array.from({ length: 7 }, (_, i) => iso(new Date(parse(date) - i * 864e5))).map((d) => { const h = healthOn(d); if (!h) return null; return `${d}: ${[h.sleep && `sleep ${hm(h.sleep)}`, h.hrv && `HRV ${Math.round(h.hrv)}`, h.rhr && `RHR ${Math.round(h.rhr)}`, h.kcal && `${Math.round(h.kcal)} kcal`, h.protein && `${Math.round(h.protein)} g protein`].filter(Boolean).join(", ")}`; }).filter(Boolean).join("\n") || "no Apple Health data yet";
+  const ld = get().loads.filter((l) => l.date >= from).map((l) => `${l.date} ${l.kind} ${l.min} min @ effort ${l.rpe}/10`).join("\n") || "none logged";
+  const rd = readiness(date);
+  return `You're Gaffer, my strength coach. Be direct and practical, short bullets. Keep my hip and quad safe and flag anything my PT should hear about.
 
 ABOUT ME
 ${get().settings.about || P.about || "(not filled in)"}
@@ -221,6 +244,14 @@ ${log}
 
 SORENESS CHECK-INS
 ${ck}
+
+APPLE HEALTH, LAST 7 DAYS
+${hl}
+
+SOCCER / PRACTICE LOAD
+${ld}
+
+READINESS TODAY: ${rd ? `${rd.score}/100 (${rd.t})` : "not enough data"}
 
 WHAT MY APP'S COACH NOTICED
 ${ins}
