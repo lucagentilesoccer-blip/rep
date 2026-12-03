@@ -7,8 +7,9 @@ import * as Ph from "./photos.js";
 import { lineChart } from "./chart.js";
 import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
+import * as Sync from "./sync.js";
 
-const VERSION = "4.0.0";
+const VERSION = "5.0.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -37,10 +38,11 @@ function setField(key) { const [a, b, c, s] = FIELD[key] || FIELD.none, r = docu
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
-const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit"];
+const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch"];
 function route() {
   [view, arg = ""] = (location.hash.slice(1) || "today").split("/");
   if (view === "gaffer") view = "coach";
+  $("#scrim")?.remove();
   if (view === "workout" && !get().active) { location.hash = "today"; return; }
   document.body.classList.toggle("focus", FOCUS.includes(view));
   document.querySelectorAll("#tabs a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === view ? "page" : "false"));
@@ -65,7 +67,9 @@ function countUp(root) {
 // ── TODAY ────────────────────────────────────────────
 VIEWS.today = () => {
   const P = plan(), date = iso(), day = L.dayPlan(date), cyc = L.cycleInfo(date), s = get().settings;
+  if (day.weekend && day.games == null) { const g = eventsOn(date).filter((e) => e.kind === "game").length; if (g) { s.games[L.weekendKey(date)] = Math.min(2, g); save(); return VIEWS.today(); } }
   const r = B.readiness(date), h = B.healthOn(date) || {}, ck = get().checkins.filter((c) => c.date === date).pop();
+  digest(date, day);
   const hr = new Date().getHours(), greet = hr < 12 ? "Morning" : hr < 17 ? "Afternoon" : "Evening";
   let x = `<header class="top"><div><div class="date">${esc(fmt(date, { month: "long", day: "numeric" }))}</div><h1>${esc(fmt(date, { weekday: "long" }))}</h1></div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>`;
   const act = get().active;
@@ -95,8 +99,10 @@ VIEWS.today = () => {
     <button class="glass pill stat" data-act="checkin-only"><span class="v plate">${ck ? ck.level : "—"}</span><span class="k">sore</span></button></div>`;
   x += `<a class="glass coachline" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(atlasLine(r))}</p></a>`;
 
-  const logged = get().loads.filter((l) => l.date === date);
-  x += `<div class="sec">Tonight</div><div class="glass list"><button class="r" data-act="load-log"><span class="pip ${logged.length ? "on" : ""}"></span><span class="grow"><span class="t">${esc(day.night || "Nothing scheduled")}</span><br><span class="s">${logged.length ? logged.map((l) => `Logged ${l.min} min at ${l.rpe}/10 effort`).join(", ") : "Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button></div>
+  const logged = get().loads.filter((l) => l.date === date), evs = eventsOn(date);
+  const evRows = evs.length ? evs.map((ev) => { const lg = logged.find((l) => l.ev === ev.id); return `<button class="r" data-act="load-log" data-ev="${esc(ev.id)}"><span class="pip ${lg ? "on" : ev.kind === "game" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(ev.title || (ev.kind === "game" ? "Game" : "Practice"))}</span><br><span class="s">${esc(timeOf(ev.start))}${ev.end ? ` to ${esc(timeOf(ev.end))}` : ""}${lg ? `. Logged at ${lg.rpe}/10 effort` : ". Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")
+    : `<button class="r" data-act="load-log"><span class="pip ${logged.length ? "on" : ""}"></span><span class="grow"><span class="t">${esc(day.night || "Nothing scheduled")}</span><br><span class="s">${logged.length ? logged.map((l) => `Logged ${l.min} min at ${l.rpe}/10 effort`).join(", ") : "Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button>`;
+  x += `<div class="sec">${evs.length ? "On your calendar today" : "Tonight"}</div><div class="glass list">${evRows}</div>
     <div class="sec">Routines</div><div class="glass list">${day.am ? routineRow(day.am, date, "Morning") : ""}${routineRow("nightly", date, "Before bed")}</div>`;
   const rc = B.recap(date);
   if (rc.lifts || rc.practices || rc.games) x += `<div class="sec">This week</div><button class="glass r" data-act="recap" style="border-radius:24px"><span class="grow"><span class="t">${rc.lifts} lift${rc.lifts === 1 ? "" : "s"}, ${rc.sets} sets${rc.prs.length ? `, ${rc.prs.length} PR${rc.prs.length > 1 ? "s" : ""}` : ""}</span><br><span class="s">Share your weekly recap</span></span><span class="chev">${I.chev}</span></button>`;
@@ -104,8 +110,18 @@ VIEWS.today = () => {
     `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
   return x;
 };
+// calendar events (synced by Claude) for a local date
+function eventsOn(date) { return (get().schedule || []).filter((e) => iso(new Date(e.start)) === date).sort((a, b) => (a.start < b.start ? -1 : 1)); }
+const timeOf = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function digest(date, day) {
+  const D = get(), S = day.lift ? plan().sessions[day.lift] : null, ev = eventsOn(date)[0];
+  const d = { date, lift: S?.kind === "lift" ? S.title : null, routine: day.am ? plan().sessions[day.am]?.title : null, event: ev ? { title: ev.title, start: ev.start } : null, reminders: D.settings.reminders || null };
+  if (JSON.stringify(D.digest) !== JSON.stringify(d)) { D.digest = d; save(); }
+}
 function atlasLine(r) {
   const ins = L.insights(iso()), top = ins.find((n) => n.tone === "warn") || ins.find((n) => n.tone === "watch");
+  const nt = (get().notes || []).find((n) => !(get().seenNotes || []).includes(n.id));
+  if (nt) return `${nt.author === "duet" ? "Claude Duet" : "Claude"} left you a note: ${nt.body}`;
   if (!r) return "Tell me how sore you are and how you slept, and I'll tell you how hard to go today.";
   const base = r.key === "ready" ? "You're recovered. Today's a good day to push the top of your rep ranges." : r.key === "steady" ? "You're in decent shape. Do the plan as written and save PR attempts for a fresher day." : "Your body's still catching up. A short session or recovery will do more for you today than grinding.";
   return top ? `${base} One thing to watch: ${top.t.charAt(0).toLowerCase() + top.t.slice(1)}.` : base;
@@ -208,6 +224,7 @@ function exHTML(e, i, active) {
     <div class="ex-foot"><button data-act="set-add" data-i="${i}">Add set</button>${e.sets.length > 1 ? `<button data-act="set-del" data-i="${i}">Remove set</button>` : ""}${e.bar ? `<button data-act="plates" data-v="${tw || get().settings.bar}">Plates</button>` : ""}${e.alts?.length ? `<button data-act="swap" data-i="${i}">Swap exercise</button>` : ""}</div></div></div></section>`;
 }
 let clockT;
+after.coach = () => { const D = get(), ids = (D.notes || []).map((n) => n.id).filter((id) => !(D.seenNotes || []).includes(id)); if (ids.length) { D.seenNotes = [...(D.seenNotes || []), ...ids].slice(-50); save(true); ids.forEach((id) => Sync.noteSeen(id)); } };
 after.workout = () => { clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"); if (!c || !get().active) return clearInterval(clockT); c.textContent = mmss((Date.now() - get().active.startedAt) / 1000); }, 1000); };
 function tick(el) {
   const row = el.closest(".set"), i = +row.dataset.i, j = +row.dataset.j, a = get().active, e = a.ex[i], s = e.sets[j], card = $(`#ex${i}`);
@@ -523,12 +540,13 @@ VIEWS.coach = () => {
   const ins = L.insights(iso()), r = B.readiness();
   return `<header class="top"><div class="row" style="gap:14px;align-items:center"><span class="breath" style="width:46px;height:46px" aria-hidden="true"></span><div><div class="date">Your coach</div><h1>Atlas</h1></div></div></header>
     <div class="glass thick" style="padding:22px"><p style="font-size:19px;line-height:1.45">${esc(atlasLine(r))}</p></div>
+    ${(get().notes || []).length ? `<div class="sec">Notes from Claude</div><div class="glass list">${get().notes.map((n) => `<div class="note ${(get().seenNotes || []).includes(n.id) ? "" : "good"}"><div><b>${n.author === "duet" ? "Claude Duet" : "Claude"}, ${esc(new Date(n.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</b><p style="color:var(--chalk)">${esc(n.body)}</p></div></div>`).join("")}</div>` : ""}
     <div class="sec">What I'm noticing</div><div class="glass list">${ins.map(noteHTML).join("")}</div>
     <div class="sec">Ask Atlas anything</div>
     <div class="hscroll">${PRESETS.map((p) => `<button class="chip" data-act="preset" data-v="${esc(p)}" aria-pressed="${askQ === p}">${esc(p)}</button>`).join("")}</div>
     <textarea id="askQ" rows="3" placeholder="My hip felt tight after squats. What should I change?" style="margin-top:12px">${esc(askQ)}</textarea>
     <div class="stack"><button class="btn chalk block" data-act="ask">Ask in Claude</button><button class="btn ghost block" data-act="ask-copy">Copy for Claude Duet</button></div>
-    <p class="xs dim" style="margin:8px 6px 0">Atlas sends Claude your plan, the last 4 weeks of lifts, check-ins, Watch data and these notes. It runs on your Claude plan at no extra cost, and nothing leaves your phone until you tap.</p>`;
+    <p class="xs dim" style="margin:8px 6px 0">${Sync.enabled() ? "Your training syncs to your Supabase database, so Claude and Claude Duet can read it through the Supabase connector and leave notes here. " : ""}Atlas sends Claude your plan, the last 4 weeks of lifts, check-ins, Watch data and these notes. It runs on your Claude plan at no extra cost, and nothing leaves your phone until you tap.</p>`;
 };
 async function askClaude(copyOnly) {
   const q = ($("#askQ")?.value || "").trim() || askQ || PRESETS[0], prompt = L.claudePrompt(q);
@@ -549,12 +567,23 @@ VIEWS.settings = () => {
     <div class="sec">Bar and plates</div><div class="glass list"><div class="fld"><span>Bar weight, lb</span><input type="number" inputmode="decimal" value="${s.bar}" data-act="bar"></div><div class="fld"><span>Plates you own, lb</span><input type="text" value="${esc(s.plates.join(", "))}" data-act="plates-own" style="width:150px;text-align:right"></div></div>
     <div class="sec">Training cycle</div><div class="glass list"><div class="fld"><span>Week 1 started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date"></div><button class="r" data-act="cycle-now"><span class="grow t">Start a new cycle this week</span><span class="chev">${I.chev}</span></button></div>
     <div class="sec">During workouts</div><div class="glass list">${sw("sound", "Rest timer sound")}${sw("wake", "Keep screen awake")}</div>
-    <div class="sec">Sync and reminders</div><div class="glass list"><div class="fld"><span>Cloud sync</span><span class="fog sm">Not set up yet</span></div><div class="fld"><span>Health sync address</span><input type="url" placeholder="Added during setup" value="${esc(s.healthUrl || "")}" data-act="health-url"></div></div>
-    <p class="xs dim" style="margin:6px 6px 0">Cloud sync brings automatic Apple Watch data, push reminders and Claude Duet access.</p>
+    <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="glass list"><div class="fld"><span>Status</span><span class="fog sm" id="syncStat">${syncLabel()}</span></div><button class="r" data-act="sync-now"><span class="grow t">Sync now</span><span class="chev">${I.chev}</span></button><a class="r" href="#watch"><span class="grow t">Apple Watch auto-sync</span><span class="s">Setup guide</span><span class="chev">${I.chev}</span></a><button class="r" data-act="sync-key"><span class="grow t">Use Rep on another device</span><span class="chev">${I.chev}</span></button></div>
+      <p class="xs dim" style="margin:6px 6px 0">Workouts, check-ins and settings sync to your own Supabase database. Photos never leave this phone.</p>`
+    : `<div class="glass list"><button class="r" data-act="sync-on"><span class="grow"><span class="t">Turn on cloud sync</span><br><span class="s">Backs up your training, enables Apple Watch auto-sync, and lets Claude and Claude Duet see your workouts</span></span><span class="chev">${I.chev}</span></button><button class="r" data-act="sync-join"><span class="grow t">I already use Rep on another device</span><span class="chev">${I.chev}</span></button></div>`}
     <div class="sec">Plan</div><div class="glass list"><a class="r" href="#builder"><span class="grow t">Workouts and week</span><span class="s">${edited ? "Customized" : "Default"}</span><span class="chev">${I.chev}</span></a></div>
     <div class="sec">Your data</div><div class="glass list"><button class="r" data-act="export"><span class="grow t">Export backup</span><span class="chev">${I.chev}</span></button><label class="r" style="cursor:pointer"><span class="grow t">Import backup</span><input type="file" accept="application/json,.json" data-act="import" hidden><span class="chev">${I.chev}</span></label><button class="r" data-act="wipe"><span class="grow" style="color:var(--drained)">Erase everything</span></button></div>
     <p class="xs dim" style="text-align:center;margin-top:28px">Rep ${VERSION}</p>`;
 };
+function syncLabel() { const st = Sync.status; return st.state === "syncing" ? "Syncing…" : st.state === "error" ? `Didn't sync: ${st.error}` : st.at ? `Synced ${new Date(st.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "On"; }
+function keySheet() {
+  sheet(`<h2 style="font-size:26px">Use Rep on another device</h2><p class="fog sm" style="margin:6px 0 12px">On the other device, open Rep → Settings → I already use Rep on another device, then paste this key. Keep it private: it's the only thing that unlocks your data.</p>
+    <div class="glass pad" style="word-break:break-all;font:13px/1.5 ui-monospace,Menlo,monospace">${esc(get().settings.syncKey)}</div>
+    <div class="stack"><button class="btn chalk block" data-act="copy" data-v="${esc(get().settings.syncKey)}">Copy key</button><button class="btn ghost block" data-act="close">Done</button></div>`);
+}
+function joinSheet() {
+  sheet(`<h2 style="font-size:26px">Connect this device</h2><p class="fog sm" style="margin:6px 0 12px">Paste the sync key from Settings on your other device.</p><textarea id="joinKey" rows="3" placeholder="Sync key" style="font:14px ui-monospace,Menlo,monospace"></textarea>
+    <div class="stack"><button class="btn chalk block" data-act="sync-join-go">Connect</button><button class="btn ghost block" data-act="close">Cancel</button></div>`);
+}
 function planSheet() {
   sheet(`<h2 style="font-size:26px">Edit plan</h2><p class="fog sm" style="margin:6px 0 10px">Change sets, reps, rest, exercises or the week. Keep each exercise's <b>id</b> the same so its history stays linked.</p>
     <textarea class="code" id="planTxt" spellcheck="false">${esc(JSON.stringify(plan(), null, 2))}</textarea>
@@ -566,6 +595,27 @@ async function exportData() {
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "Rep backup" }); return; } } catch (e) { if (e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
 }
+
+// ── APPLE WATCH AUTO-SYNC (free, no taps: an iPhone Shortcuts automation) ──
+VIEWS.watch = () => {
+  const k = get().settings.syncKey || "", url = `${Sync.SUPABASE_URL}/rest/v1/rpc/health_upsert`;
+  const copyRow = (label, val) => `<div class="fld" style="display:block"><div class="xs fog">${label}</div><div class="row" style="margin-top:4px"><code class="grow" style="font:12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all">${esc(val)}</code><button class="chip" style="min-height:36px" data-act="copy" data-v="${esc(val)}">Copy</button></div></div>`;
+  const step = (n, t, d) => `<div class="note"><div><b>${n}. ${t}</b><p>${d}</p></div></div>`;
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch auto-sync</h1>
+    <p class="fog" style="margin:0 4px 14px">An iPhone Shortcuts automation reads last night's sleep, HRV and resting heart rate from Apple Health every morning and sends them to your database. It runs by itself with no taps, and Rep picks it up the next time you open it.</p>
+    ${k ? "" : `<div class="glass" style="margin-bottom:12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "Settings → Cloud sync → Turn on cloud sync. Then come back here." })}</div>`}
+    <div class="sec">You'll paste these into the shortcut</div><div class="glass list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
+    <div class="sec">Build the shortcut</div><div class="glass list">
+      ${step(1, "Open Shortcuts → Automation → New Automation", "Choose <b>Time of Day</b>, set 8:00 AM, <b>Daily</b>, and pick <b>Run Immediately</b> (turn off Notify When Run). Then tap <b>New Blank Automation</b>.")}
+      ${step(2, "Sleep", "Add <b>Find Health Samples</b>: type <b>Sleep Analysis</b>, Start Date is in the last <b>1 day</b>, and Value is not <b>In Bed</b> or <b>Awake</b>. Add <b>Get Details of Health Samples → Duration</b>, then <b>Calculate Statistics → Sum</b>.")}
+      ${step(3, "HRV", "Add <b>Find Health Samples</b>: type <b>Heart Rate Variability</b>, Start Date in the last <b>1 day</b>. Then <b>Calculate Statistics → Average</b>.")}
+      ${step(4, "Resting heart rate", "Add <b>Find Health Samples</b>: type <b>Resting Heart Rate</b>, sort by Start Date, Latest First, limit <b>1</b>.")}
+      ${step(5, "Optional: food from Mist", "Turn on Apple Health in Mist's settings first. Add <b>Find Health Samples</b> for <b>Dietary Energy</b> and for <b>Protein</b> from yesterday, each with <b>Calculate Statistics → Sum</b>.")}
+      ${step(6, "Build the message", "Add a <b>Dictionary</b> with: <b>p_key</b> = your sync key, and <b>p_rows</b> = a dictionary with <b>sleep</b>, <b>hrv</b>, <b>rhr</b> (and <b>kcal</b>, <b>protein</b>) set to the results above. Tap each value and pick the matching result.")}
+      ${step(7, "Send it", "Add <b>Get Contents of URL</b>: paste the URL, Method <b>POST</b>, add the header <b>apikey</b> with the key above, Request Body <b>JSON</b> → choose the Dictionary.")}
+      ${step(8, "Test", "Tap the play button. If it shows a number like 1, it worked. Open Rep and your sleep and HRV appear on Today.")}</div>
+    <p class="xs dim" style="margin:10px 6px 0">Sleep can come through in hours, minutes or seconds. Rep figures out which. Your sync key is like a password, so don't share screenshots of it.</p>`;
+};
 
 // ── small sheets ─────────────────────────────────────
 function healthSheet() {
@@ -583,14 +633,15 @@ function weighSheet() {
     <div class="stack"><button class="btn chalk block" data-act="w-log">Save weight</button><button class="btn ghost block" data-act="close">Cancel</button></div>`);
 }
 let ld = null;
-function loadSheet() {
-  const day = L.dayPlan(iso());
-  ld = { kind: /game/i.test(day.night || "") ? "game" : "practice", min: /1 hr/.test(day.night || "") ? 60 : 90, rpe: 6 };
+function loadSheet(evId) {
+  const day = L.dayPlan(iso()), ev = (get().schedule || []).find((e) => e.id === evId);
+  ld = ev ? { kind: ev.kind === "game" ? "game" : "practice", min: ev.end ? Math.max(15, Math.round((new Date(ev.end) - new Date(ev.start)) / 6e4 / 15) * 15) : 90, rpe: ev.kind === "game" ? 8 : 6, ev: ev.id, title: ev.title }
+    : { kind: /game/i.test(day.night || "") ? "game" : "practice", min: /1 hr/.test(day.night || "") ? 60 : 90, rpe: 6 };
   sheet(`<div id="ldBody">${loadHTML()}</div>`);
 }
 function loadHTML() {
   const K = [["practice", "Practice"], ["game", "Game"], ["hoops", "Basketball"], ["cardio", "Cardio"], ["other", "Other"]];
-  return `<h2 style="font-size:26px">Log a session</h2><div class="chips" style="margin-top:14px">${K.map(([k, n]) => `<button class="chip" data-act="ld-kind" data-v="${k}" aria-pressed="${ld.kind === k}">${n}</button>`).join("")}</div>
+  return `<h2 style="font-size:26px">Log a session</h2>${ld.title ? `<p class="fog sm" style="margin-top:4px">${esc(ld.title)}</p>` : ""}<div class="chips" style="margin-top:14px">${K.map(([k, n]) => `<button class="chip" data-act="ld-kind" data-v="${k}" aria-pressed="${ld.kind === k}">${n}</button>`).join("")}</div>
     <div class="sec">Minutes</div><div class="stepper"><button data-act="ld-min" data-v="-15" aria-label="15 minutes less">−</button><span class="plate" style="font-size:48px;min-width:130px;text-align:center">${ld.min}</span><button data-act="ld-min" data-v="15" aria-label="15 minutes more">+</button></div>
     <div class="sec">How hard was it? <span class="num" id="ldR">${ld.rpe} of 10</span></div><input type="range" min="1" max="10" value="${ld.rpe}" data-act="ld-rpe" aria-label="Effort from 1 to 10"><div class="scale"><span>1, easy</span><span>10, all-out</span></div>
     <div class="stack"><button class="btn chalk block" data-act="ld-save">Save session</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
@@ -659,12 +710,12 @@ document.addEventListener("click", (ev) => {
     }
     case "hold": startRest(+v, el.dataset.n); break;
     case "back": history.length > 1 ? history.back() : (location.hash = "today"); break;
-    case "load-log": loadSheet(); break;
+    case "load-log": loadSheet(el.dataset.ev); break;
     case "ld-kind": ld.kind = v; if (v === "game") ld.min = Math.max(ld.min, 80); reSheet("#ldBody", loadHTML()); break;
     case "ld-min": ld.min = Math.max(15, Math.min(240, ld.min + +v)); reSheet("#ldBody", loadHTML()); break;
-    case "ld-save": D.loads.push({ id: uid(), date, kind: ld.kind, min: ld.min, rpe: ld.rpe }); save(); closeSheet(); keepScroll(render); toast("Session logged"); break;
+    case "ld-save": D.loads.push({ id: uid(), date, kind: ld.kind, min: ld.min, rpe: ld.rpe, ev: ld.ev || null }); save(); closeSheet(); keepScroll(render); toast("Session logged"); break;
     case "health-edit": healthSheet(); break;
-    case "health-save": B.ingestHealth({ date, sleep: $("#hSleep").value === "" ? undefined : +$("#hSleep").value * 60, hrv: $("#hHrv").value, rhr: $("#hRhr").value }, "manual"); closeSheet(); keepScroll(render); toast("Numbers saved"); break;
+    case "health-save": { const row = { date, sleep: $("#hSleep").value === "" ? undefined : +$("#hSleep").value * 60, hrv: $("#hHrv").value, rhr: $("#hRhr").value }; B.ingestHealth(row, "manual"); Sync.sendHealth([{ ...row, src: "manual" }]).catch(() => {}); } closeSheet(); keepScroll(render); toast("Numbers saved"); break;
     case "health-pull": B.pullHealth().then((n) => { render(); toast(`Synced ${n} day${n === 1 ? "" : "s"}`); }).catch((e) => toast(`Sync didn't work: ${e.message}`)); break;
     case "weigh": weighSheet(); break;
     case "w-adj": { const i = $("#wLb"); i.value = (Math.round((+i.value + +v) * 10) / 10).toFixed(1); break; }
@@ -701,6 +752,12 @@ document.addEventListener("click", (ev) => {
     case "bd-ss": { const e = bd.S.ex[+v]; e.ss = !e.ss; keepScroll(render); break; }
     case "bd-add": pickerSheet(); break;
     case "bd-pick": { const x = EXERCISES[v], lift = bd.S.kind === "lift"; bd.S.ex.push(lift ? { id: v, name: x.name, sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: GROUP_OF(x.muscles), log: true, muscles: x.muscles, bar: !!x.bar } : { id: v, name: x.name, reps: "2 × 10", group: GROUP_OF(x.muscles) }); closeSheet(); keepScroll(render); toast(`Added ${x.name}`); break; }
+    case "sync-on": D.settings.syncKey = Sync.newKey(); save(true); toast("Cloud sync on"); Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); keepScroll(render); break;
+    case "sync-now": Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); break;
+    case "sync-key": keySheet(); break;
+    case "sync-join": joinSheet(); break;
+    case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect: ${Sync.status.error}`); }); break; }
+    case "copy": navigator.clipboard.writeText(v).then(() => toast("Copied")).catch(() => toast("Couldn't copy. Press and hold to select it.")); break;
     case "close": closeSheet(); break;
   }
 });
@@ -736,6 +793,10 @@ document.addEventListener("visibilitychange", () => {
   if (iso() !== lastDay) { lastDay = iso(); if (view !== "workout") render(); }
 });
 if (get().settings.healthUrl) B.pullHealth().then(() => view !== "workout" && keepScroll(render)).catch(() => {});
+const refreshAfterSync = () => { if (!["workout", "edit"].includes(view) && !$("#scrim")) keepScroll(render); };
+if (Sync.enabled()) Sync.syncNow().then(refreshAfterSync);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.enabled()) Sync.syncNow().then(refreshAfterSync); });
+Sync.onSynced(() => { const el = $("#syncStat"); if (el) el.textContent = syncLabel(); });
 
 // launch: the one orchestrated entrance
 route();

@@ -333,3 +333,4 @@ body.enter #app > *:nth-child(2) { animation-delay: .06s; } body.enter #app > *:
   *, *::before, *::after { animation: none !important; transition: none !important; }
   body.boot #app > *, body.boot .aura { opacity: 1; transform: none; }
 }
+.note p b { display: inline; color: var(--chalk); font-weight: 650; }

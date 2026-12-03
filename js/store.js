@@ -10,6 +10,9 @@ const blank = () => ({
   health: {},            // { "2026-12-03": { sleep(min), hrv, rhr, steps, active, kcal, protein, src } }
   loads: [],             // practices/games: { id, date, kind, min, rpe }
   weights: [],           // bodyweight: { date, lb }
+  schedule: [],          // practices/games from your calendar (via Claude): { id, start, end, kind, title }
+  notes: [],             // notes Claude or Claude Duet left for Atlas: { id, at, author, body }
+  digest: null,          // today's plan summary, used for push reminders
   settings: {
     cycleStart: iso(mondayOf(new Date())),
     fullDay: true,
@@ -37,8 +40,11 @@ function load() {
   }
 }
 
-export function save() {
+const saveHooks = new Set();
+export const onSave = (fn) => saveHooks.add(fn);
+export function save(fromSync = false) {
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("save failed", e); }
+  saveHooks.forEach((f) => { try { f(fromSync); } catch {} });
 }
 
 export const get = () => db;

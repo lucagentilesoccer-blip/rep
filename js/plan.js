@@ -33,7 +33,7 @@ export const PLAN = {
 
   // Mon = 1 ... Sun = 0 (JavaScript's getDay()).  weekend: lift depends on games.
   week: {
-    1: { am: "ptCore", lift: "A", night: "GK practice · 1 hr" },
+    1: { am: "ptCore", lift: "A", night: "GK practice, 1 hr" },
     2: { am: "ptLegs", lift: null, night: "Soccer 1.5 hr or hoops" },
     3: { am: "abs", lift: "B", night: "Free night" },
     4: { am: "flush", lift: null, night: "Team practice" },

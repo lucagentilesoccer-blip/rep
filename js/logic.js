@@ -210,6 +210,12 @@ export function insights(date = iso()) {
     else if (rate > 1) out.push({ tone: "watch", t: `Gaining ${rate.toFixed(1)} lb a week`, d: "That's quicker than muscle can be built, so some of it is fat. Aim for about half a pound a week." });
     else out.push({ tone: "good", t: `Gaining ${rate.toFixed(1)} lb a week`, d: "A steady, lean pace. Keep it here." });
   }
+  // calendar: games and practices synced from your schedule
+  const evs = (get().schedule || []).map((e) => ({ ...e, d: iso(new Date(e.start)) }));
+  const tmr = iso(new Date(parse(date).getTime() + 864e5));
+  const gT = evs.filter((e) => e.kind === "game" && e.d === date).length, gN = evs.filter((e) => e.kind === "game" && e.d === tmr).length;
+  if (gT) out.push({ tone: "info", t: `${gT} game${gT > 1 ? "s" : ""} today`, d: "No lifting for your legs today. Eat carbs, hydrate, and do the recovery routine tonight." });
+  else if (gN) out.push({ tone: "info", t: `${gN} game${gN > 1 ? "s" : ""} tomorrow`, d: "Keep today's lifting upper-body or light, skip PR attempts, and get to bed early." });
   // consistency
   const st = streak(date);
   if (st >= 2) out.push({ tone: "good", t: `${st}-week streak`, d: "Consistency is the #1 soreness fix. Keep it going." });

@@ -1,0 +1,70 @@
+// Cloud sync with Supabase. Everything goes through database functions that require your private
+// sync key (made on your phone, never in this public code). The URL and publishable key below are
+// public by design: without your sync key they can't read or write anything.
+import { get, save, onSave, iso } from "./store.js";
+
+export const SUPABASE_URL = "https://yifgdxcmcaiqnojtqzft.supabase.co";
+export const SUPABASE_KEY = "sb_publishable_SAcDe3rORrvObMdXpgpFnA_rxwhNtkz";
+
+const listeners = new Set();
+export const onSynced = (fn) => listeners.add(fn);
+export const status = { state: "off", at: null, error: null };
+const emit = () => listeners.forEach((f) => { try { f(status); } catch {} });
+
+export function newKey() { const a = new Uint8Array(32); crypto.getRandomValues(a); return [...a].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+export const enabled = () => !!get().settings.syncKey;
+
+async function rpc(fn, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  const txt = await r.text(); let body = null; try { body = txt ? JSON.parse(txt) : null; } catch { body = txt; }
+  if (!r.ok) throw new Error(body?.message || `Server said ${r.status}`);
+  return body;
+}
+
+// what goes to the cloud: everything except the in-progress workout and device-only settings
+function outgoing() {
+  const D = get(), { syncKey, ...settings } = D.settings;
+  const todayLift = D.digest || null;
+  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, v: 1 };
+}
+
+// union merges so two devices never lose a workout
+const byKey = (a = [], b = [], k) => { const m = new Map(); for (const x of [...a, ...b]) m.set(k(x), { ...m.get(k(x)), ...x }); return [...m.values()]; };
+function mergeIn(remote) {
+  const D = get(), R = remote || {};
+  D.sessions = byKey(R.sessions, D.sessions, (s) => s.id);
+  D.loads = byKey(R.loads, D.loads, (l) => l.id);
+  D.weights = byKey(R.weights, D.weights, (w) => w.date);
+  D.checkins = byKey(R.checkins, D.checkins, (c) => `${c.date}|${c.level}|${(c.areas || []).join()}`);
+  for (const [k, v] of Object.entries(R.checks || {})) D.checks[k] = [...new Set([...(D.checks[k] || []), ...v])];
+  if (R.planOverride && !D.planOverride) D.planOverride = R.planOverride;
+}
+
+let pushT, busy = false;
+export async function syncNow() {
+  if (!enabled() || busy) return;
+  busy = true; status.state = "syncing"; emit();
+  try {
+    const key = get().settings.syncKey;
+    const res = await rpc("rep_pull", { p_key: key });
+    mergeIn(res?.data);
+    const D = get();
+    for (const h of res?.health || []) { const cur = D.health[h.date] || {}; D.health[h.date] = { ...cur, ...Object.fromEntries(Object.entries({ sleep: h.sleep, hrv: h.hrv, rhr: h.rhr, steps: h.steps, active: h.active, kcal: h.kcal, protein: h.protein }).filter(([, v]) => v != null).map(([k, v]) => [k, +v])), src: h.src || "sync" }; }
+    D.schedule = res?.schedule || [];
+    D.notes = res?.notes || [];
+    save(true);
+    await rpc("rep_push", { p_key: key, p_data: outgoing() });
+    Object.assign(status, { state: "ok", at: Date.now(), error: null });
+  } catch (e) { Object.assign(status, { state: "error", error: e.message }); }
+  busy = false; emit();
+}
+export function schedulePush() {
+  if (!enabled()) return;
+  clearTimeout(pushT);
+  pushT = setTimeout(async () => { try { await rpc("rep_push", { p_key: get().settings.syncKey, p_data: outgoing() }); Object.assign(status, { state: "ok", at: Date.now(), error: null }); } catch (e) { Object.assign(status, { state: "error", error: e.message }); } emit(); }, 2500);
+}
+export async function sendHealth(rows) { if (enabled()) return rpc("health_upsert", { p_key: get().settings.syncKey, p_rows: rows }); }
+export async function noteSeen(id) { if (enabled()) return rpc("note_seen", { p_key: get().settings.syncKey, p_id: id }).catch(() => {}); }
+
+// push local changes automatically (save(true) = came from sync, don't echo)
+onSave((fromSync) => { if (!fromSync) schedulePush(); });
