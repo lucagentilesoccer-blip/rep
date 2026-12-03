@@ -1,0 +1,230 @@
+// Training logic: cycle phase, auto-adjusted workouts, history, coach insights.
+import { get, plan, iso, parse, daysBetween, mondayOf } from "./store.js";
+
+// ── cycle ────────────────────────────────────────────
+export function cycleInfo(date = iso()) {
+  const P = plan(), s = get().settings;
+  const wk = Math.max(0, Math.floor(daysBetween(s.cycleStart, date) / 7));
+  const idx = wk % P.cycle.length;
+  return { week: idx + 1, of: P.cycle.length, phase: P.cycle[idx], round: Math.floor(wk / P.cycle.length) + 1, all: P.cycle };
+}
+export const PHASE = {
+  ramp: { label: "Ramp", note: "2 sets, 3-4 reps in reserve" },
+  build: { label: "Build", note: "Full sets, push the top of the range" },
+  deload: { label: "Deload", note: "Half the sets, same weights" },
+};
+
+// ── today ────────────────────────────────────────────
+export function weekendKey(date) { const d = parse(date); const k = d.getDay() === 0 ? -1 : 0; d.setDate(d.getDate() + k); return iso(d); }
+export function dayPlan(date = iso()) {
+  const P = plan(); const dow = parse(date).getDay();
+  const day = { ...(P.week[dow] || {}) };
+  if (day.lift === "weekend") {
+    const g = get().settings.games[weekendKey(date)];
+    day.weekend = true; day.games = g ?? null;
+    day.lift = g == null ? null : P.weekend[g]?.session || null;
+  }
+  return day;
+}
+
+// ── history helpers ──────────────────────────────────
+export const lifts = () => get().sessions.filter((s) => s.kind === "lift").sort((a, b) => (a.date < b.date ? -1 : 1));
+export function lastLiftBefore(date) { const l = lifts().filter((s) => s.date < date); return l.length ? l[l.length - 1].date : null; }
+export function lastGroupBefore(group, date) {
+  const l = lifts().filter((s) => s.date < date && s.ex.some((e) => e.group === group && e.sets.some((x) => x.done)));
+  return l.length ? l[l.length - 1].date : null;
+}
+export function prevSets(exId, beforeDate) {
+  const l = lifts().filter((s) => s.date <= beforeDate);
+  for (let i = l.length - 1; i >= 0; i--) {
+    const e = l[i].ex.find((x) => x.id === exId);
+    const done = e?.sets.filter((x) => x.done && (x.w > 0 || x.r > 0));
+    if (done?.length) return { date: l[i].date, sets: done };
+  }
+  return null;
+}
+export const topRep = (reps) => { const m = String(reps).match(/(\d+)(?:\s*-\s*(\d+))?/); return m ? +(m[2] || m[1]) : 0; };
+export const e1rm = (w, r) => (w > 0 ? w * (1 + r / 30) : r);
+export function exerciseHistory(id) {
+  return lifts().map((s) => {
+    const e = s.ex.find((x) => x.id === id); if (!e) return null;
+    const done = e.sets.filter((x) => x.done && (x.w > 0 || x.r > 0)); if (!done.length) return null;
+    const best = done.reduce((a, x) => (e1rm(x.w, x.r) > e1rm(a.w, a.r) ? x : a));
+    return { date: s.date, best, e1rm: Math.round(e1rm(best.w, best.r)), sets: done };
+  }).filter(Boolean);
+}
+export function loggedExercises() {
+  const m = new Map();
+  for (const s of lifts()) for (const e of s.ex) if (e.log !== false && e.sets.some((x) => x.done && x.w > 0)) m.set(e.id, e.name);
+  return [...m].map(([id, name]) => ({ id, name }));
+}
+
+// ── build a workout with every auto-adjustment ───────
+export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = true } = {}) {
+  const P = plan(), R = P.rules, S = P.sessions[key];
+  if (!S) return null;
+  const notes = [];
+  const cyc = cycleInfo(date);
+  const isLift = S.kind === "lift" && key !== "minimum";
+  let factor = 1;
+
+  const gap = lastLiftBefore(date) ? daysBetween(lastLiftBefore(date), date) : null;
+  let restart = null;
+  if (isLift && gap != null && gap >= R.restartDays) {
+    restart = gap < 14 ? { mult: 0.5, rir: "3", f: 0.9, txt: "~10% lighter" } : { cap: 2, rir: "3-4", f: 0.82, txt: "15-20% lighter" };
+    factor = restart.f;
+    notes.push({ tone: "watch", t: `Back after ${gap} days`, d: `Restart ramp: fewer sets, ${restart.txt}. It should feel too easy.` });
+  }
+  if (isLift && cyc.phase !== "build") notes.push({ tone: "info", t: `${PHASE[cyc.phase].label} week ${cyc.week}`, d: PHASE[cyc.phase].note });
+  const legGap = lastGroupBefore("legs", date);
+  const legsStale = isLift && !restart && legGap && daysBetween(legGap, date) >= 7;
+  if (legsStale && S.ex.some((e) => e.group === "legs")) notes.push({ tone: "watch", t: "Legs haven't trained in a week", d: "One fewer set on leg lifts to keep soreness down." });
+  const sore = level > R.soreGreen && level <= R.soreYellow;
+  if (sore) notes.push({ tone: "watch", t: `Soreness ${level}/10`, d: areas.length ? `Half sets on ${areas.join(" + ")}, 3-4 reps in reserve.` : "Half sets everywhere, 3-4 reps in reserve." });
+
+  const ex = S.ex.filter((e) => full || !e.full).map((e) => {
+    let sets = e.sets || 0, rir = e.rir || "";
+    if (S.kind === "lift" && sets) {
+      if (isLift && cyc.phase === "ramp") { sets = Math.min(sets, 2); rir = "3-4"; }
+      if (isLift && cyc.phase === "deload") sets = Math.ceil(sets / 2);
+      if (restart?.mult) { sets = Math.ceil(sets * restart.mult); rir = restart.rir; }
+      if (restart?.cap) { sets = Math.min(sets, restart.cap); rir = restart.rir; }
+      if (legsStale && e.group === "legs") sets -= 1;
+      if (sore && (!areas.length || areas.includes(e.group))) { sets = Math.ceil(sets / 2); rir = "3-4"; }
+      sets = Math.max(1, sets);
+    }
+    const prev = e.log ? prevSets(e.id, iso(new Date(parse(date) - 864e5))) : null;
+    let target = null, why = "";
+    if (prev) {
+      const topW = Math.max(...prev.sets.map((x) => x.w));
+      const hit = prev.sets.every((x) => x.r >= topRep(e.reps));
+      target = hit && factor === 1 ? topW + R.increment : topW;
+      if (hit && factor === 1) why = `Hit the top of the range last time → +${R.increment}`;
+      if (factor < 1 && topW) { target = Math.round((topW * factor) / 2.5) * 2.5; why = `Restart weight (${Math.round((1 - factor) * 100)}% lighter)`; }
+    }
+    const rows = Array.from({ length: S.kind === "lift" ? sets : 0 }, (_, i) => ({
+      w: target ?? "", r: "", done: false, ghost: prev?.sets[i] ? `${prev.sets[i].w || "BW"}×${prev.sets[i].r}` : "",
+    }));
+    return { ...e, sets: rows, planned: e.sets, rir, prev, target, why, done: false };
+  });
+  return { key, kind: S.kind, title: S.title, sub: S.sub, tip: S.tip, notes, ex, phase: cyc.phase };
+}
+
+// ── soreness decision ────────────────────────────────
+export function soreVerdict(level) {
+  const R = plan().rules;
+  if (level <= R.soreGreen) return { tone: "good", t: "Train as planned", d: "Normal soreness eases once you warm up." };
+  if (level <= R.soreYellow) return { tone: "watch", t: "Train smart", d: "Sore muscles get half the sets. Or do the 20 min minimum session." };
+  return { tone: "warn", t: "Skip lifting today", d: "10-20 min easy walk or bike + mobility. Check in again tomorrow." };
+}
+
+// ── stats ────────────────────────────────────────────
+export function weekCount(date = iso()) { const m = iso(mondayOf(parse(date))); return lifts().filter((s) => s.date >= m && s.date <= date).length; }
+export function plannedLiftsPerWeek() { const w = plan().week; return Object.values(w).filter((d) => d.lift && d.lift !== "weekend").length; }
+export function streak(date = iso()) {
+  const need = 2; let n = 0; let m = mondayOf(parse(date));
+  const inWeek = (mon) => { const a = iso(mon); const e = new Date(mon); e.setDate(e.getDate() + 6); const b = iso(e); return lifts().filter((s) => s.date >= a && s.date <= b).length; };
+  if (inWeek(m) >= need) n++;
+  for (;;) { m = new Date(m); m.setDate(m.getDate() - 7); if (inWeek(m) >= need) n++; else break; if (n > 200) break; }
+  return n;
+}
+export function setsByGroup(days = 7, date = iso()) {
+  const from = iso(new Date(parse(date) - (days - 1) * 864e5)); const out = { legs: 0, upper: 0, core: 0 };
+  for (const s of lifts()) if (s.date >= from && s.date <= date) for (const e of s.ex) if (out[e.group] != null) out[e.group] += e.sets.filter((x) => x.done).length;
+  return out;
+}
+
+// ── coach ────────────────────────────────────────────
+export function insights(date = iso()) {
+  const P = plan(), R = P.rules, out = [];
+  const L = lifts();
+  const ck = get().checkins.slice(-30);
+  if (!L.length) {
+    out.push({ tone: "info", t: "Log a few workouts", d: "The coach looks for PRs, stalls, soreness trends and gaps once you have 2-3 sessions." });
+  }
+  // gap / restart
+  const last = L.length ? L[L.length - 1].date : null;
+  if (last) {
+    const g = daysBetween(last, date);
+    if (g >= R.restartDays) out.push({ tone: "warn", t: `${g} days since your last lift`, d: "Your next session will auto-ramp down. Keep it easy so the following one doesn't wreck you." });
+    else if (g >= 4) out.push({ tone: "watch", t: `${g} days since your last lift`, d: "Get one in soon. Even the 20 min minimum session keeps your soreness protection." });
+  }
+  // legs frequency
+  const lg = lastGroupBefore("legs", iso(new Date(parse(date).getTime() + 864e5)));
+  if (L.length && (!lg || daysBetween(lg, date) >= R.legGapDays)) out.push({ tone: "watch", t: "Legs are overdue", d: lg ? `Last leg session was ${daysBetween(lg, date)} days ago. Never go below one leg day a week.` : "No leg session logged yet. One a week keeps strength and speed." });
+  // red flags
+  const flagged = ck.filter((c) => c.flags?.length && daysBetween(c.date, date) <= 14);
+  if (flagged.length) out.push({ tone: "warn", t: "Red flag reported recently", d: `${flagged[flagged.length - 1].flags[0]}. Tell your PT before your next leg session.` });
+  // soreness trend
+  const recent = ck.filter((c) => daysBetween(c.date, date) <= 10);
+  if (recent.length >= 3) {
+    const avg = recent.reduce((a, c) => a + c.level, 0) / recent.length;
+    if (avg >= 5) out.push({ tone: "warn", t: `Soreness averaging ${avg.toFixed(1)}/10`, d: "Too high to grow well. Drop a set per lift this week, sleep 8+ hours, and stay consistent rather than going harder." });
+    else if (avg <= 3) out.push({ tone: "good", t: `Soreness averaging ${avg.toFixed(1)}/10`, d: "Your body has adapted. If sessions feel easy, add a set to one exercise per muscle." });
+  }
+  // PRs, ready-to-progress, stalls
+  for (const { id, name } of loggedExercises()) {
+    const h = exerciseHistory(id); if (h.length < 2) continue;
+    const lastH = h[h.length - 1], prior = Math.max(...h.slice(0, -1).map((x) => x.e1rm));
+    if (lastH.e1rm > prior && daysBetween(lastH.date, date) <= 14) out.push({ tone: "good", t: `PR: ${name}`, d: `${lastH.best.w} lb × ${lastH.best.r} (est. max ${lastH.e1rm} lb, up from ${prior}).` });
+    if (h.length >= 4) {
+      const l4 = h.slice(-4).map((x) => x.e1rm);
+      if (Math.max(...l4.slice(1)) <= l4[0] && daysBetween(lastH.date, date) <= 21) out.push({ tone: "watch", t: `${name} has stalled`, d: "No progress in 4 sessions. Try 2 more reps per set before adding weight, or swap the variation for a cycle." });
+    }
+  }
+  // weekly volume
+  if (L.length >= 2) {
+    const v = setsByGroup(7, date);
+    for (const g of ["legs", "upper"]) {
+      const [lo, hi] = R.weeklySetTarget[g];
+      if (v[g] > hi) out.push({ tone: "watch", t: `${cap(g)}: ${v[g]} sets this week`, d: `Above ${hi}. With soccer on top, more sets mostly means more soreness.` });
+      else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets this week`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
+    }
+  }
+  // consistency
+  const st = streak(date);
+  if (st >= 2) out.push({ tone: "good", t: `${st}-week streak`, d: "Consistency is the #1 soreness fix. Keep it going." });
+  // cycle
+  const c = cycleInfo(date);
+  if (c.phase === "deload") out.push({ tone: "info", t: "Deload week", d: "Half the sets, same weights. You'll come back stronger next week." });
+  if (c.phase === "ramp" && c.week === 1 && c.round > 1) out.push({ tone: "info", t: `Cycle ${c.round} starts`, d: "Start a little heavier than last cycle's week 1." });
+  const order = { warn: 0, watch: 1, good: 2, info: 3 };
+  return out.sort((a, b) => order[a.tone] - order[b.tone]);
+}
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+// ── Ask Claude ───────────────────────────────────────
+export function claudePrompt(question, date = iso()) {
+  const P = plan(), c = cycleInfo(date);
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const week = [1, 2, 3, 4, 5, 6, 0].map((d) => { const w = P.week[d]; const lift = w.lift === "weekend" ? "weekend rule (0 games: D, 1+: recovery)" : w.lift ? P.sessions[w.lift].title : "no lift"; return `${days[d]}: AM ${P.sessions[w.am]?.title || "-"}, PM ${lift}, night ${w.night}`; }).join("\n");
+  const liftsTxt = ["A", "B", "C", "D"].filter((k) => P.sessions[k]).map((k) => `${P.sessions[k].title}: ${P.sessions[k].ex.map((e) => `${e.name} ${e.sets}x${e.reps}`).join(", ")}`).join("\n");
+  const from = iso(new Date(parse(date) - 27 * 864e5));
+  const log = lifts().filter((s) => s.date >= from).map((s) => `${s.date} ${s.title}${s.soreness != null ? ` (sore ${s.soreness}/10)` : ""}: ` + s.ex.filter((e) => e.sets.some((x) => x.done)).map((e) => `${e.name} ${e.sets.filter((x) => x.done).map((x) => (e.log === false ? "✓" : `${x.w || "BW"}x${x.r}`)).join(",")}`).join("; ")).join("\n") || "No lifts logged in the last 4 weeks.";
+  const ck = get().checkins.filter((x) => x.date >= from).map((x) => `${x.date}: ${x.level}/10${x.areas?.length ? " " + x.areas.join("+") : ""}${x.flags?.length ? " FLAG: " + x.flags.join(", ") : ""}`).join("\n") || "none";
+  const ins = insights(date).map((i) => `- ${i.t}: ${i.d}`).join("\n") || "none";
+  return `You're my strength coach. Be direct and practical, short bullets. Keep my hip and quad safe and flag anything my PT should hear about.
+
+ABOUT ME
+${P.about}
+
+MY WEEK
+${week}
+
+LIFTS
+${liftsTxt}
+
+CYCLE: week ${c.week} of ${c.of} (${c.phase}), round ${c.round}
+
+LAST 4 WEEKS OF LIFTS
+${log}
+
+SORENESS CHECK-INS
+${ck}
+
+WHAT MY APP'S COACH NOTICED
+${ins}
+
+MY QUESTION
+${question}`;
+}

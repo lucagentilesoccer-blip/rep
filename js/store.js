@@ -1,0 +1,53 @@
+// Everything is saved on this phone (localStorage). Export a backup from Settings.
+import { PLAN as DEFAULT_PLAN } from "./plan.js";
+
+const KEY = "rep.v1";
+const blank = () => ({
+  sessions: [],          // finished workouts
+  active: null,          // workout in progress
+  checks: {},            // routine ticks: { "2026-12-03:ptCore": ["side-plank", ...] }
+  checkins: [],          // { date, level, areas:[], flags:[] }
+  settings: {
+    cycleStart: iso(mondayOf(new Date())),
+    fullDay: true,
+    sound: true,
+    wake: true,
+    games: {},           // { "2026-12-05": 0|1|2 } weekend game count per weekend
+  },
+  planOverride: null,    // edited plan JSON from Settings
+});
+
+let db = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return blank();
+    const d = JSON.parse(raw);
+    const b = blank();
+    return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } };
+  } catch {
+    return blank();
+  }
+}
+
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("save failed", e); }
+}
+
+export const get = () => db;
+export function replaceAll(next) { db = { ...blank(), ...next, settings: { ...blank().settings, ...(next.settings || {}) } }; save(); }
+export function wipe() { db = blank(); save(); }
+
+export function plan() { return db.planOverride || DEFAULT_PLAN; }
+export const defaultPlan = DEFAULT_PLAN;
+
+// ── dates (local, never UTC) ─────────────────────────
+export function iso(d = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function parse(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+export function mondayOf(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return x; }
+export function daysBetween(a, b) { return Math.round((parse(b) - parse(a)) / 864e5); }
+export function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
