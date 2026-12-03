@@ -1,7 +1,7 @@
 {
   "name": "Rep",
   "short_name": "Rep",
-  "description": "Luca's training app: plan, log, rest timer, soreness check-in, coach.",
+  "description": "Personal training app: plan, log, rest timer, soreness check-in, coach.",
   "start_url": "./#today",
   "scope": "./",
   "display": "standalone",

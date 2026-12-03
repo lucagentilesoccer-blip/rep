@@ -12,7 +12,8 @@ const blank = () => ({
     fullDay: true,
     sound: true,
     wake: true,
-    games: {},           // { "2026-12-05": 0|1|2 } weekend game count per weekend
+    games: {},
+    about: "",           // "About me" for Ask Claude. Stays on this phone.           // { "2026-12-05": 0|1|2 } weekend game count per weekend
   },
   planOverride: null,    // edited plan JSON from Settings
 });

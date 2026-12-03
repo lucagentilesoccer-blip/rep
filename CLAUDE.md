@@ -8,6 +8,7 @@ A static PWA with no build step and no framework. It's deployed by GitHub Pages 
 - Keep it offline-first: no external scripts, fonts or APIs. The system font is used on purpose.
 - Data is in localStorage under `rep.v1` (see `store.js`). If the shape changes, migrate it in `load()`. Never drop the user's sessions.
 - No nutrition features: the user tracks food in a different app.
-- The user has a left hip labral tear (PT rules: stop on sharp pinching, catching, or groin pain) and a quad injury history. Jumps, Nordics and max sprints stay off until PT clears them.
+- Personal/health details live only in the in-app "About me" setting (localStorage), never in the repo: it's public.
+- Jumps, Nordics and max sprints stay off until PT clears them.
 - Design: clean and minimal, one accent (#ff5a1f), light plus automatic dark mode, big tap targets (44px or more), and inputs at 16px or larger so iOS doesn't zoom.
 - To test: run `python3 -m http.server` and open it at 390×844.

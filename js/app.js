@@ -286,6 +286,7 @@ let askQ = "";
 function Coach() {
   const ins = L.insights(iso());
   return `<header class="top"><div><div class="eyebrow">Reads your logs on this phone</div><h1>Coach</h1></div></header>
+    ${get().settings.about ? "" : `<a class="tone info" href="#settings" style="text-decoration:none;color:inherit;margin-bottom:8px"><span class="bar"></span><div><b>Add "About me" in Settings</b><p>Your injuries, goals and PT rules, so Claude's answers fit you. It stays on this phone.</p></div></a>`}
     ${ins.map((n) => `<div class="tone ${n.tone}"><span class="bar"></span><div><b>${esc(n.t)}</b><p>${esc(n.d)}</p></div></div>`).join("")}
     <div class="sec">Ask Claude</div>
     <div class="hscroll">${PRESETS.map((p) => `<button class="chip" data-act="preset" data-v="${esc(p)}" aria-pressed="${askQ === p}">${esc(p)}</button>`).join("")}</div>
@@ -324,6 +325,8 @@ function Settings() {
   const sw = (k, label) => `<div class="field"><span>${label}</span><button class="switch" role="switch" aria-checked="${!!s[k]}" data-act="toggle" data-v="${k}" aria-label="${label}"></button></div>`;
   return `<header class="top"><div class="row" style="align-items:flex-end"><button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><h1>Settings</h1></div></header>
     <div class="sec">Cycle</div><div class="list"><div class="field"><span>Week 1 started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date"></div><button class="item" data-act="cycle-now"><span class="grow" style="color:var(--accent);font-weight:600">Start a new cycle this week</span></button></div>
+    <div class="sec">About me</div><textarea class="ask" data-act="about" placeholder="Age, sports, goals, injuries, PT rules, equipment. Shared with Claude only when you tap Ask Claude.">${esc(s.about)}</textarea>
+    <p class="muted small" style="margin:6px 4px">Saved on this phone only, never in the app's code.</p>
     <div class="sec">Workout</div><div class="list">${sw("sound", "Rest timer sound")}${sw("wake", "Keep screen awake")}</div>
     <p class="muted small" style="margin:6px 4px">iPhone doesn't allow web apps to vibrate, so the timer beeps and flashes orange.</p>
     <div class="sec">Plan</div><div class="list"><button class="item" data-act="plan-edit"><span class="grow">Edit plan</span><span class="muted small">${edited ? "Edited" : "Default"}</span><span class="chev">${ICON.chev}</span></button>${edited ? `<button class="item" data-act="plan-reset"><span class="grow" style="color:var(--warn)">Go back to the default plan</span></button>` : ""}</div>
@@ -430,6 +433,7 @@ app.addEventListener("change", async (ev) => {
 document.addEventListener("input", (ev) => {
   if (ev.target.dataset.act === "ci-level") { ci.level = +ev.target.value; const n = $("#ciNum"); n.textContent = ci.level; n.style.color = `var(--${L.soreVerdict(ci.level).tone})`; $("#ciDyn").innerHTML = ciDyn(); }
   if (ev.target.id === "askQ") askQ = ev.target.value;
+  if (ev.target.dataset.act === "about") { get().settings.about = ev.target.value; saveSoon(); }
 });
 document.addEventListener("keydown", (ev) => { if ((ev.key === " " || ev.key === "Enter") && ev.target.dataset?.act === "rtick") { ev.preventDefault(); ev.target.click(); } });
 function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }

@@ -1,6 +1,6 @@
 # Rep
 
-Luca's training app: today's plan, set logging, rest timer, soreness check-in, progress charts and a coach. Installable on iPhone, works offline, and keeps all data on the phone.
+A personal training app: today's plan, set logging, rest timer, soreness check-in, progress charts and a coach. Installable on iPhone, works offline, and keeps all data on the phone.
 
 **Live:** https://lucagentilesoccer-blip.github.io/rep/
 

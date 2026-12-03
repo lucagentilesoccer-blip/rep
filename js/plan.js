@@ -21,7 +21,7 @@
 
 export const PLAN = {
   version: 3,
-  name: "Luca's plan",
+  name: "My plan",
 
   // 8-week cycle. ramp = 2 sets, extra reps in reserve. deload = half sets.
   cycle: ["ramp", "ramp", "build", "deload", "build", "build", "build", "deload"],
@@ -199,7 +199,4 @@ export const PLAN = {
     "Big swelling or unusual weakness",
   ],
 
-  // Shared with Claude when you tap "Ask Claude".
-  about:
-    "17-year-old high school senior, 6'0\" 165 lb, soccer goalkeeper (varsity done, club ongoing), track sprinter, may play CYO basketball. Goals: 1) size and strength 2) abs/lean look 3) stronger, faster legs. Home gym: Smith machine, cables, barbell, bands, bench, box, pull-up bar, foam roller, massage gun. Left hip labral tear (late-stage, non-op) with a PT home program; stop on sharp pinching, catching, or groin pain. On-and-off quad injury for ~4 years, currently symptom-free. Jumps, Nordic curls, and max sprints on hold until PT clears them. Practices are at night: Mon GK 1 hr, Tue soccer or basketball, Thu team practice, weekend games. Tends to lift on and off and gets very sore after restarts.",
 };

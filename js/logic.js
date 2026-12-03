@@ -206,7 +206,7 @@ export function claudePrompt(question, date = iso()) {
   return `You're my strength coach. Be direct and practical, short bullets. Keep my hip and quad safe and flag anything my PT should hear about.
 
 ABOUT ME
-${P.about}
+${get().settings.about || P.about || "(not filled in)"}
 
 MY WEEK
 ${week}
