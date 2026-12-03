@@ -46,6 +46,11 @@ export function prevSets(exId, beforeDate) {
 }
 export const topRep = (reps) => { const m = String(reps).match(/(\d+)(?:\s*-\s*(\d+))?/); return m ? +(m[2] || m[1]) : 0; };
 export const e1rm = (w, r) => (w > 0 ? w * (1 + r / 30) : r);
+// your usual level on a lift: the average best estimated max of the last 3 sessions before a date
+export function typicalE1rm(id, before) {
+  const h = exerciseHistory(id).filter((x) => x.date < before).slice(-3);
+  return h.length ? h.reduce((t, x) => t + x.e1rm, 0) / h.length : 0;
+}
 export function exerciseHistory(id) {
   return lifts().map((s) => {
     const e = s.ex.find((x) => x.id === id); if (!e) return null;
@@ -103,15 +108,22 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
     if (prev) {
       const topW = Math.max(...prev.sets.map((x) => x.w));
       const hit = prev.sets.every((x) => x.r >= topRep(e.reps));
-      const up = e.bar ? nextLoadable(topW) : topW + (e.inc || R.increment);
-      target = hit && factor === 1 && !drained ? up : topW;
-      if (hit && factor === 1 && !drained) why = `You hit the top of the range last time, so go up ${up - topW} lb.`;
+      const step = (w) => (e.bar ? nextLoadable(w) : w + (e.inc || R.increment));
+      // effort you tapped after each set: easy / solid / hard / max
+      const eff = prev.sets.map((x) => x.rpe).filter(Boolean), allEasy = eff.length && eff.every((x) => x === "easy"), wentMax = eff.includes("max");
+      const fine = factor === 1 && !drained;
+      let up = step(topW);
+      if (hit && allEasy) up = step(up);
+      if (fine && hit && wentMax) { target = topW; why = "You hit your reps, but a set went all-out. Same weight today until it feels solid."; }
+      else if (fine && hit) { target = up; why = allEasy ? `You hit the top of the range and it felt easy, so go up ${up - topW} lb.` : `You hit the top of the range last time, so go up ${up - topW} lb.`; }
+      else if (fine && allEasy && eff.length >= prev.sets.length) { target = step(topW); why = `Every set felt easy last time, so go up ${target - topW} lb.`; }
+      else target = topW;
       if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
     }
     const rows = Array.from({ length: S.kind === "lift" ? sets : 0 }, (_, i) => ({
       w: target ?? "", r: "", done: false, ghost: prev?.sets[i] ? `${prev.sets[i].w || "BW"}×${prev.sets[i].r}` : "",
     }));
-    return { ...e, sets: rows, planned: e.sets, rir, prev, target, why, done: false };
+    return { ...e, sets: rows, planned: e.sets, rir, prev, target, why, typ: e.log ? typicalE1rm(e.id, date) : 0, done: false };
   });
   return { key, kind: S.kind, title: S.title, sub: S.sub, tip: S.tip, notes, ex, phase: cyc.phase };
 }

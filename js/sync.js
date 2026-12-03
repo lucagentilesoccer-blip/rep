@@ -64,6 +64,9 @@ export function schedulePush() {
   pushT = setTimeout(async () => { try { await rpc("rep_push", { p_key: get().settings.syncKey, p_data: outgoing() }); Object.assign(status, { state: "ok", at: Date.now(), error: null }); } catch (e) { Object.assign(status, { state: "error", error: e.message }); } emit(); }, 2500);
 }
 export async function sendHealth(rows) { if (enabled()) return rpc("health_upsert", { p_key: get().settings.syncKey, p_rows: rows }); }
+// Web push: the public VAPID key identifies Rep's server to Apple. The private half stays in the database.
+export const VAPID_PUBLIC = "BCN5X84QuRpwRRAJHMZogwbYQ6yhKUtiVJ5DyFublG5SgROR8GgZAtou2aDLD8Qr_H8Ca6rQKBHtCIZX5Dc-gE8";
+export async function pushSubscribe(sub) { return rpc("push_subscribe", { p_key: get().settings.syncKey, p_sub: sub }); }
 export async function noteSeen(id) { if (enabled()) return rpc("note_seen", { p_key: get().settings.syncKey, p_id: id }).catch(() => {}); }
 
 // push local changes automatically (save(true) = came from sync, don't echo)

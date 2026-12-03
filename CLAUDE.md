@@ -6,7 +6,8 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - `js/plan.js` holds the whole program as data. Most tweaks belong here, not in the UI.
 - `js/logic.js`: cycle phases, auto-adjusted workouts, coach insights (Atlas), the Ask Claude prompt
 - `js/body.js`: Health data, readiness, muscle recovery, training load, plate math, warm-ups, weekly recap
-- `js/app.js`: every screen and interaction · `js/store.js`: localStorage (`rep.v1`) · `js/photos.js`: progress photos in IndexedDB (on the device only)
+- `js/app.js`: every screen and interaction (including swipe-to-delete sets, the set power bar, effort chips and reminder settings)
+- `js/sync.js`: Supabase sync through RPCs that check the private sync key. Push reminders come from the `reminders` edge function, run every 15 minutes by pg_cron; `sw.js` shows them · `js/store.js`: localStorage (`rep.v1`) · `js/photos.js`: progress photos in IndexedDB (on the device only)
 
 ## Rules
 - Never rename an exercise `id` that has been logged. History links to ids.
@@ -19,7 +20,9 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - The coach is **Atlas**: a calm mentor who briefly explains the why.
 
 ## Design system: "Glass over iron"
-- Liquid Glass panels (`.glass`, `.glass.thick`, `.glass.pill`) float over `.aura`, a moving colour field whose colours and speed come from today's readiness (`setField` in app.js). The background is data, not decoration.
+- Glass for what you touch, open type for what you read. Only controls are glass (`.glass`, `.glass.pill`): tab bar, buttons, pills, segmented switches, sheets, rest timer. Content (lists, the Today headline, workout exercises) sits straight on `.aura` and is held together by hairlines (`--rule`) and type.
+- `.aura` is a moving colour field whose colours and speed come from today's readiness (`setField` in app.js). The background is data, not decoration.
+- Today leads with the workout as a stamped headline (`.hero .mast`). In a workout, the current exercise gets a chalk left rule; finished ones fold.
 - Colours: slate `#0b1020`, chalk `#f5f3ee` (text and the primary `.btn.chalk`), fog `#9aa3b5`, fresh `#3ddbb4`, steady `#f2b544`, drained `#f2556b`.
 - Type: Mona Sans. Numbers use `.plate` (font-stretch 125%, weight 800), like the numbers stamped on weight plates.
 - Motion: one entrance on launch. Everything else responds to what the user does (set tick, folding, PR sheen, sheets, rest ring). Respect `prefers-reduced-motion`.
