@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.0.0";
+const VERSION = "6.1.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -24,6 +24,7 @@ const I = {
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`,
   x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`,
   back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
+  share: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>`,
   cal: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`,
 };
 
@@ -38,15 +39,29 @@ function setField(key) { const [a, b, c, s] = FIELD[key] || FIELD.none, r = docu
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
-const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch"];
+const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install"];
+const TABS = ["today", "body", "progress", "coach"];
+let navDir = "";
 function route() {
+  const was = view;
   [view, arg = ""] = (location.hash.slice(1) || "today").split("/");
   if (view === "gaffer") view = "coach";
   $("#scrim")?.remove();
   if (view === "workout" && !get().active) { location.hash = "today"; return; }
+  // which way the new page slides in: tabs left/right by position, detail pages push in from the right
+  if (!navDir && was !== view) {
+    const a = TABS.indexOf(was), b = TABS.indexOf(view);
+    navDir = a >= 0 && b >= 0 ? (b > a ? "next" : "prev") : FOCUS.includes(view) && !FOCUS.includes(was) ? "next" : !FOCUS.includes(view) && FOCUS.includes(was) ? "prev" : "";
+  }
   document.body.classList.toggle("focus", FOCUS.includes(view));
-  document.querySelectorAll("#tabs a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === view ? "page" : "false"));
-  render(); scrollTo(0, 0); wake(view === "workout");
+  document.body.classList.remove("tuck");
+  const ti = TABS.indexOf(view), tabs = $("#tabs");
+  tabs.classList.toggle("none", ti < 0); if (ti >= 0) tabs.style.setProperty("--i", ti);
+  tabs.querySelectorAll("a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === view ? "page" : "false"));
+  render(); scrollTo(0, 0); lastY = 0; wake(view === "workout");
+  app.classList.remove("in-up", "in-l", "in-r", "drag", "snap"); app.style.transform = app.style.opacity = "";
+  if (!calm() && !document.body.classList.contains("boot")) { void app.offsetWidth; app.classList.add(navDir === "next" ? "in-r" : navDir === "prev" ? "in-l" : "in-up"); }
+  navDir = "";
 }
 const VIEWS = {}, after = {};
 function render() {
@@ -54,7 +69,8 @@ function render() {
   app.innerHTML = (VIEWS[view] || VIEWS.today)(); after[view]?.(); countUp(app);
 }
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-addEventListener("hashchange", () => (document.startViewTransition && !calm() ? document.startViewTransition(route) : route()));
+// No View Transitions here: they snapshot the whole screen, tab bar included, which made it flash between tabs.
+addEventListener("hashchange", route);
 function countUp(root) {
   if (calm()) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
@@ -72,6 +88,7 @@ VIEWS.today = () => {
   digest(date, day);
   const hr = new Date().getHours(), greet = hr < 12 ? "Morning" : hr < 17 ? "Afternoon" : "Evening";
   let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>`;
+  if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !s.installSeen) x += `<a class="glass installcue" href="#install">${I.share}<span class="grow"><span class="t">Put Rep on your Home Screen</span><br><span class="s">Full screen, works offline, and gets reminders</span></span><span class="chev">${I.chev}</span></a>`;
   const act = get().active;
   if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:12px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
   if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:12px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
@@ -220,7 +237,7 @@ function exHTML(e, i, active) {
   const target = e.prev ? `<div class="target">Last time ${e.prev.sets.map((s) => `${s.w || "BW"}×${s.r}`).join(", ")}${e.target ? `. Today <b>${e.target} lb</b>` : ""}${plates ? `, ${plates}` : ""}.</div>${e.why ? `<div class="cue">${esc(e.why)}</div>` : ""}` : plates ? `<div class="target">Load ${plates}.</div>` : "";
   const wu = e.bar && tw && !e.sets.some((s) => s.done) ? B.warmups(tw) : [];
   const best = e.sets.filter((s) => s.done && s.w > 0).sort((p, q) => L.e1rm(+q.w, +q.r) - L.e1rm(+p.w, +p.r))[0];
-  const rows = e.sets.map((s, j) => `<div class="slot ${s.done ? "done" : ""}" data-i="${i}" data-j="${j}"><div class="del" aria-hidden="true">Delete</div><div class="slot-in">${e.log === false
+  const rows = e.sets.map((s, j) => `<div class="slot ${s.done ? "done" : ""}" data-i="${i}" data-j="${j}"><div class="ok" aria-hidden="true">${I.check}</div><div class="del" aria-hidden="true">Delete</div><div class="slot-in">${e.log === false
     ? `<div class="set simple ${s.done ? "done" : ""}" data-i="${i}" data-j="${j}"><span class="n">${j + 1}</span><span class="lbl">${esc(e.reps)}</span><button class="tick" data-act="tick" aria-label="Set ${j + 1} done">${I.check}</button></div>`
     : `<div class="set ${s.done ? "done" : ""} ${s.pr ? "pr" : ""}" data-i="${i}" data-j="${j}"><span class="n">${s.pr ? "PR" : j + 1}</span><input inputmode="decimal" placeholder="${esc(s.ghost ? s.ghost.split("×")[0] : "lb")}" value="${esc(s.w)}" data-f="w" aria-label="Set ${j + 1} weight"><span class="x">×</span><input inputmode="numeric" placeholder="${esc(s.ghost ? s.ghost.split("×")[1] : L.topRep(e.reps) || "reps")}" value="${esc(s.r)}" data-f="r" aria-label="Set ${j + 1} reps"><button class="tick" data-act="tick" aria-label="Set ${j + 1} done">${I.check}</button></div>${powerHTML(e, s)}
       <div class="eff" role="group" aria-label="How hard was set ${j + 1}"><div>${EFF.map(([k, n]) => `<button data-act="eff" data-v="${k}" aria-pressed="${s.rpe === k}">${n}</button>`).join("")}</div></div>`}</div></div>`).join("");
@@ -582,7 +599,7 @@ VIEWS.settings = () => {
     <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="list"><div class="fld"><span>Status</span><span class="fog sm" id="syncStat">${syncLabel()}</span></div><button class="r" data-act="sync-now"><span class="grow t">Sync now</span><span class="chev">${I.chev}</span></button><a class="r" href="#watch"><span class="grow t">Apple Watch auto-sync</span><span class="s">Setup guide</span><span class="chev">${I.chev}</span></a><button class="r" data-act="sync-key"><span class="grow t">Use Rep on another device</span><span class="chev">${I.chev}</span></button></div>
       <p class="xs dim" style="margin:6px 6px 0">Workouts, check-ins and settings sync to your own Supabase database. Photos never leave this phone.</p>`
     : `<div class="list"><button class="r" data-act="sync-on"><span class="grow"><span class="t">Turn on cloud sync</span><br><span class="s">Backs up your training, enables Apple Watch auto-sync, and lets Claude and Claude Duet see your workouts</span></span><span class="chev">${I.chev}</span></button><button class="r" data-act="sync-join"><span class="grow t">I already use Rep on another device</span><span class="chev">${I.chev}</span></button></div>`}
-    <div class="sec">Plan</div><div class="list"><a class="r" href="#builder"><span class="grow t">Workouts and week</span><span class="s">${edited ? "Customized" : "Default"}</span><span class="chev">${I.chev}</span></a></div>
+    <div class="sec">Plan</div><div class="list"><a class="r" href="#install"><span class="grow t">Install on iPhone</span><span class="s">${standalone() ? "Installed" : "How to"}</span><span class="chev">${I.chev}</span></a><a class="r" href="#builder"><span class="grow t">Workouts and week</span><span class="s">${edited ? "Customized" : "Default"}</span><span class="chev">${I.chev}</span></a></div>
     <div class="sec">Your data</div><div class="list"><button class="r" data-act="export"><span class="grow t">Export backup</span><span class="chev">${I.chev}</span></button><label class="r" style="cursor:pointer"><span class="grow t">Import backup</span><input type="file" accept="application/json,.json" data-act="import" hidden><span class="chev">${I.chev}</span></label><button class="r" data-act="wipe"><span class="grow" style="color:var(--drained)">Erase everything</span></button></div>
     <p class="xs dim" style="text-align:center;margin-top:28px">Rep ${VERSION}</p>`;
 };
@@ -664,6 +681,25 @@ VIEWS.watch = () => {
     <p class="xs dim" style="margin:10px 6px 0">Sleep can come through in hours, minutes or seconds. Rep figures out which. Your sync key is like a password, so don't share screenshots of it.</p>`;
 };
 
+// ── INSTALL ON IPHONE ────────────────────────────────
+VIEWS.install = () => {
+  const on = standalone();
+  const step = (t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">About 2 minutes, once</div><h1 style="margin:0 4px 8px">Put Rep on your iPhone</h1>
+    <p class="fog" style="margin:0 4px 18px">${on ? "You're already running Rep from your Home Screen. These steps are here if you set it up on another phone." : "Rep installs straight from Safari. No App Store, no account, and it's free."}</p>
+    <ol class="steps">
+      ${step("Open Rep in Safari", "Go to <b>lucagentilesoccer-blip.github.io/rep</b> in Safari. Other browsers can work, but Safari is the one that supports reminders best.")}
+      ${step("Open the share menu", "Tap the <b>•••</b> button next to the address bar, then <b>Share</b>. On older iPhones, tap the Share button at the bottom of the screen.")}
+      ${step("Add to Home Screen", "Scroll down and tap <b>Add to Home Screen</b>. If you don't see it, tap <b>View More</b> first.")}
+      ${step("Keep it a web app", "Leave <b>Open as Web App</b> turned on, check the name says Rep, then tap <b>Add</b>.")}
+      ${step("Open it from the icon", "From now on, always open Rep from the Home Screen icon. It runs full screen and works offline. Safari keeps its own separate copy, so don't log workouts in both.")}
+      ${step("Turn on cloud sync", "In Rep, tap the settings button on Today, then <b>Turn on cloud sync</b>. That backs up your training and lets Claude see it.")}
+      ${step("Turn on reminders", "In Settings, tap <b>Turn on reminders</b>, then <b>Allow</b>. Then tap <b>Send a test</b>, which arrives within 15 minutes.")}
+      ${step("Optional: Apple Watch auto-sync", "Settings, then <b>Apple Watch auto-sync</b>, walks you through a free Shortcuts automation that sends sleep, HRV and resting heart rate every morning.")}
+    </ol>
+    <div class="sec">Moving from Safari?</div><p class="fog sm" style="margin:0 4px">If you already logged workouts in Safari, turn on cloud sync there first. Then in the Home Screen app, choose <b style="color:var(--chalk)">I already use Rep on another device</b> and paste the sync key.</p>
+    <div class="stack"><button class="btn chalk block" data-act="install-done">${on ? "Done" : "Got it"}</button></div>`;
+};
 // ── small sheets ─────────────────────────────────────
 function healthSheet() {
   const h = B.healthOn(iso()) || {};
@@ -806,6 +842,7 @@ document.addEventListener("click", (ev) => {
     case "sync-join": joinSheet(); break;
     case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect: ${Sync.status.error}`); }); break; }
     case "push-on": enablePush(); break;
+    case "install-done": D.settings.installSeen = true; save(); navDir = "prev"; location.hash = "today"; break;
     case "push-off": disablePush(); break;
     case "push-test": D.settings.reminders.test = date; save(); toast("Test on its way. It arrives within 15 minutes."); break;
     case "rem-on": { const R = D.settings.reminders; if (R[v]) { R.keep = { ...(R.keep || {}), [v]: R[v] }; R[v] = ""; } else R[v] = R.keep?.[v] || REM_DEF[v]; save(); keepScroll(render); break; }
@@ -854,39 +891,105 @@ Sync.onSynced(() => { const el = $("#syncStat"); if (el) el.textContent = syncLa
 // keep the push subscription fresh (Apple can rotate it)
 if (pushOK() && get().settings.reminders?.on && Notification.permission === "granted" && Sync.enabled()) subscribePush().catch(() => {});
 
-// ── swipe left on a set you haven't done to delete it ──
-let sw = null;
-app.addEventListener("touchstart", (ev) => {
-  const inn = ev.target.closest(".slot-in"); if (!inn || view !== "workout" || inn.parentElement.classList.contains("done")) return;
-  const t = ev.touches[0]; sw = { inn, slot: inn.parentElement, x: t.clientX, y: t.clientY, dx: 0, lock: null };
-}, { passive: true });
-app.addEventListener("touchmove", (ev) => {
-  if (!sw) return; const t = ev.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
-  if (sw.lock == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 && dx < 0 ? "x" : "y";
-  if (sw.lock !== "x") return;
-  ev.preventDefault(); sw.dx = Math.min(0, dx);
-  sw.inn.style.transform = `translateX(${sw.dx}px)`; sw.slot.style.setProperty("--w", `${-sw.dx}px`); sw.slot.style.setProperty("--k", Math.min(1, -sw.dx / 96).toFixed(2));
-}, { passive: false });
-app.addEventListener("touchend", () => {
-  if (!sw) return; const { inn, slot, dx, lock } = sw; sw = null; if (lock !== "x") return;
-  const i = +slot.dataset.i, j = +slot.dataset.j, e = get().active.ex[i];
-  inn.style.transition = "transform .3s var(--ease)";
-  if (dx < -96 && e.sets.length > 1) {
-    inn.style.transform = "translateX(-110%)"; slot.classList.add("gone"); haptic();
-    setTimeout(() => { e.sets.splice(j, 1); save(); keepScroll(render); }, calm() ? 0 : 320);
-  } else {
-    if (dx < -96) toast("Every exercise needs at least one set");
-    inn.style.transform = ""; slot.style.setProperty("--k", 0); slot.style.setProperty("--w", "0px"); setTimeout(() => (inn.style.transition = ""), 300);
+// ── touch gestures ───────────────────────────────────
+// Swipe between tabs · swipe from the left edge to go back · drag a sheet or the rest timer down to close it
+// · swipe a set right to tick it, left to delete it · hold + or − to repeat.
+let G = null;
+const NOSWIPE = "input, textarea, select, .hscroll, .chips-row, .seg, .chips, .platebar";
+document.addEventListener("touchstart", (ev) => {
+  G = null; if (ev.touches.length > 1) return;
+  const t = ev.touches[0], tg = ev.target, sh = tg.closest(".sheet");
+  let kind = null, el = app;
+  if (sh) { if (!tg.closest("input, textarea, select") && sh.scrollTop <= 0) { kind = "sheet"; el = sh; } }
+  else if (tg.closest("#rest")) { kind = "rest"; el = $("#rest"); }
+  else if (tg.closest(".slot-in")) { const sl = tg.closest(".slot"); if (view === "workout" && !sl.classList.contains("done")) { kind = "set"; el = tg.closest(".slot-in"); } }
+  else if (tg.closest("#app") && !tg.closest(NOSWIPE)) {
+    if (FOCUS.includes(view) && !["workout", "edit"].includes(view) && t.clientX < 30) kind = "back";
+    else if (TABS.includes(view)) kind = "page";
   }
+  if (kind) G = { kind, el, x: t.clientX, y: t.clientY, t0: performance.now(), dx: 0, dy: 0, lock: null };
+}, { passive: true });
+document.addEventListener("touchmove", (ev) => {
+  if (!G) return;
+  const t = ev.touches[0]; G.dx = t.clientX - G.x; G.dy = t.clientY - G.y;
+  if (!G.lock) {
+    if (Math.abs(G.dx) < 8 && Math.abs(G.dy) < 8) return;
+    const horiz = Math.abs(G.dx) > Math.abs(G.dy) * 1.2;
+    const ok = G.kind === "sheet" || G.kind === "rest" ? !horiz && G.dy > 0 : horiz && !(G.kind === "back" && G.dx < 0);
+    if (!ok) { G = null; return; }
+    G.lock = true; G.el.style.transition = "none";
+  }
+  ev.preventDefault();
+  const { kind, el, dx, dy } = G;
+  if (kind === "sheet" || kind === "rest") el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+  else if (kind === "set") {
+    const sl = el.parentElement, x = dx > 0 ? Math.min(dx, 150) : dx;
+    el.style.transform = `translateX(${x}px)`;
+    sl.style.setProperty("--w", `${Math.max(0, -x)}px`); sl.style.setProperty("--k", Math.min(1, -x / 96).toFixed(2));
+    sl.style.setProperty("--w2", `${Math.max(0, x)}px`); sl.style.setProperty("--k2", Math.min(1, x / 80).toFixed(2));
+  } else if (kind === "page") {
+    const i = TABS.indexOf(view), edge = (dx > 0 && i === 0) || (dx < 0 && i === TABS.length - 1), x = dx * (edge ? 0.15 : 0.5);
+    el.style.transform = `translateX(${x}px)`; el.style.opacity = 1 - Math.min(0.35, Math.abs(x) / 500);
+  } else if (kind === "back") { el.style.transform = `translateX(${Math.max(0, dx) * 0.8}px)`; el.style.opacity = 1 - Math.min(0.4, dx / 700); }
+}, { passive: false });
+function gestureEnd(cancel) {
+  if (!G) return; const g = G; G = null; if (!g.lock) return;
+  const { kind, el, dx, dy } = g, dt = Math.max(1, performance.now() - g.t0), vx = dx / dt, vy = dy / dt;
+  const settle = (spring = true) => { el.style.transition = spring ? "transform .4s var(--spring), opacity .3s var(--ease)" : ""; el.style.transform = ""; el.style.opacity = ""; setTimeout(() => (el.style.transition = ""), 400); };
+  if (kind === "sheet") { if (!cancel && (dy > 120 || (vy > 0.5 && dy > 30))) { el.style.transition = ""; closeSheet(); } else settle(); return; }
+  if (kind === "rest") { el.style.transition = ""; if (!cancel && (dy > 50 || vy > 0.4)) { el.style.transform = ""; stopRest(); } else settle(); return; }
+  if (kind === "set") {
+    const sl = el.parentElement, i = +sl.dataset.i, j = +sl.dataset.j, e = get().active.ex[i];
+    const reset = () => { settle(); ["--w", "--w2"].forEach((k) => sl.style.setProperty(k, "0px")); ["--k", "--k2"].forEach((k) => sl.style.setProperty(k, 0)); };
+    if (!cancel && dx < -96 && e.sets.length > 1) {
+      el.style.transition = "transform .3s var(--ease)"; el.style.transform = "translateX(-110%)"; sl.classList.add("gone"); haptic();
+      setTimeout(() => { e.sets.splice(j, 1); save(); keepScroll(render); }, calm() ? 0 : 320);
+    } else if (!cancel && dx > 80) { reset(); tick(sl.querySelector("[data-act=tick]")); }
+    else { if (!cancel && dx < -96) toast("Every exercise needs at least one set"); reset(); }
+    return;
+  }
+  if (kind === "page") {
+    const i = TABS.indexOf(view), to = dx < 0 ? i + 1 : i - 1;
+    if (!cancel && to >= 0 && to < TABS.length && (Math.abs(dx) > 80 || (Math.abs(vx) > 0.45 && Math.abs(dx) > 30))) { haptic(); navDir = dx < 0 ? "next" : "prev"; location.hash = TABS[to]; }
+    else settle();
+    return;
+  }
+  if (kind === "back") { if (!cancel && (dx > 90 || (vx > 0.5 && dx > 30))) { haptic(); navDir = "prev"; history.length > 1 ? history.back() : (location.hash = "today"); } else settle(); }
+}
+document.addEventListener("touchend", () => gestureEnd(false));
+document.addEventListener("touchcancel", () => gestureEnd(true));
+
+// hold + or − to keep counting (weights, minutes, rest time)
+let holdT = null;
+const stopHold = () => { clearTimeout(holdT); holdT = null; };
+document.addEventListener("pointerdown", (ev) => {
+  const b = ev.target.closest(".stepper button, .mini-step button, #rest [data-act=rest-adj]"); if (!b) return;
+  const sel = `[data-act="${b.dataset.act}"][data-v="${b.dataset.v}"]${b.dataset.i ? `[data-i="${b.dataset.i}"]` : ""}`;
+  stopHold();
+  const again = (n) => { const cur = $(sel); if (!cur) return stopHold(); cur.click(); if (n % 4 === 0) haptic(); holdT = setTimeout(() => again(n + 1), n > 10 ? 45 : 100); };
+  holdT = setTimeout(() => again(0), 420);
+});
+["pointerup", "pointercancel", "touchmove", "scroll"].forEach((t) => addEventListener(t, () => G == null && stopHold(), { passive: true }));
+
+// tab bar: tap the current tab to jump to the top
+$("#tabs").addEventListener("click", (ev) => {
+  const a = ev.target.closest("a"); if (!a) return;
+  if (a.dataset.tab === view) { ev.preventDefault(); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }
+  haptic();
 });
 
-// ── smart scrolling: the tab bar tucks away as you scroll down, comes back when you scroll up ──
-let lastY = 0;
+// ── smart scrolling: the tab bar tucks as you scroll down and comes back when you scroll up ──
+// Movement has to add up in one direction first, and iOS rubber-banding at the ends is ignored, so it doesn't flicker.
+let lastY = 0, acc = 0;
 addEventListener("scroll", () => {
-  const y = scrollY, d = y - lastY; if (Math.abs(d) < 6) return;
-  document.body.classList.toggle("tuck", d > 0 && y > 80); lastY = y;
+  const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+  if (y < 0 || y > max) return;
+  const d = y - lastY; lastY = y;
+  acc = Math.sign(d) === Math.sign(acc) ? acc + d : d;
+  if (y < 60) document.body.classList.remove("tuck");
+  else if (acc > 28) document.body.classList.add("tuck");
+  else if (acc < -28) document.body.classList.remove("tuck");
 }, { passive: true });
-addEventListener("hashchange", () => document.body.classList.remove("tuck"));
 
 // launch: the one orchestrated entrance
 route();

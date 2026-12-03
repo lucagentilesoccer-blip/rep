@@ -25,6 +25,8 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - Today leads with the workout as a stamped headline (`.hero .mast`). In a workout, the current exercise gets a chalk left rule; finished ones fold.
 - Colours: slate `#0b1020`, chalk `#f5f3ee` (text and the primary `.btn.chalk`), fog `#9aa3b5`, fresh `#3ddbb4`, steady `#f2b544`, drained `#f2556b`.
 - Type: Mona Sans. Numbers use `.plate` (font-stretch 125%, weight 800), like the numbers stamped on weight plates.
+- Gestures (bottom of app.js): swipe between tabs, swipe from the left edge to go back, drag sheets and the rest timer down to close, swipe a set right to tick or left to delete, hold + or − to repeat. Page changes animate `#app` only (`in-l`, `in-r`, `in-up`), never the tab bar. Don't bring back View Transitions on the root: they made the tab bar flash.
+- The tab bar centres without transforms (iOS repaint flicker) and only animates transform and opacity. Its sliding pill is `.ind`, positioned by `--i`.
 - Motion: one entrance on launch. Everything else responds to what the user does (set tick, folding, PR sheen, sheets, rest ring). Respect `prefers-reduced-motion`.
 - No all-caps labels and no middle-dot meta strings. Use sentence case, tap targets of 44px or more, and inputs of 16px or more.
 

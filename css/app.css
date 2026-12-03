@@ -13,7 +13,7 @@
   --font: "Mona", -apple-system, system-ui, sans-serif;
 }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
-html { background: var(--slate); }
+html { background: var(--slate); overflow-x: hidden; }
 body { margin: 0; color: var(--chalk); font: 400 16px/1.45 var(--font); font-stretch: 100%; overflow-x: clip; -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; min-height: 100dvh; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
@@ -306,21 +306,32 @@ button.mrow { width: 100%; text-align: left; }
 .recap .grid b { display: block; font-size: 22px; } .recap .grid span { font-size: 12.5px; color: var(--fog); }
 
 /* ── tab bar ───────────────────────────────────────────── */
-.tabs { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 12px); z-index: 30; display: grid; grid-template-columns: repeat(4, 76px); padding: 6px; }
-.tabs a { display: grid; justify-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--fog); padding: 8px 0 6px; border-radius: 999px; transition: background .3s var(--ease), color .3s; }
-.tabs a svg { width: 24px; height: 24px; }
-.tabs a[aria-current="page"] { color: var(--chalk); background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
-body.focus .tabs { display: none; }
-@media (max-width: 350px) { .tabs { grid-template-columns: repeat(4, 66px); } }
+/* No translate(-50%) centring: iOS repaints transformed fixed bars while scrolling, which is where the flicker came from.
+   Only transform and opacity animate, so tucking and tab switches stay on the GPU. */
+.tabs { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: calc(var(--sab) + 12px); z-index: 30; display: grid; grid-template-columns: repeat(4, 76px); padding: 6px; transform-origin: 50% 100%; transition: transform .45s var(--spring), opacity .3s var(--ease); will-change: transform; }
+.tabs a { position: relative; z-index: 1; display: grid; justify-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--fog); padding: 8px 0 6px; border-radius: 999px; transition: color .3s var(--ease); touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tabs a svg { width: 24px; height: 24px; transition: transform .45s var(--spring); }
+.tabs a[aria-current="page"] { color: var(--chalk); }
+.tabs a:active svg { transform: scale(.86); }
+.tabs .ind { position: absolute; left: 6px; top: 6px; bottom: 6px; width: 76px; border-radius: 999px; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .5s var(--spring), opacity .2s; pointer-events: none; }
+.tabs.none .ind { opacity: 0; }
+body.focus .tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
+@media (max-width: 350px) { .tabs { grid-template-columns: repeat(4, 66px); } .tabs .ind { width: 66px; } }
 
 /* entrance: one orchestrated moment on launch */
 body.boot #app > * { opacity: 0; transform: translateY(14px); }
 body.enter #app > * { animation: enter .7s var(--ease) both; }
 body.enter #app > *:nth-child(2) { animation-delay: .06s; } body.enter #app > *:nth-child(3) { animation-delay: .12s; } body.enter #app > *:nth-child(4) { animation-delay: .18s; } body.enter #app > *:nth-child(n+5) { animation-delay: .24s; }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
-::view-transition-old(root) { animation: .18s var(--ease) both vt-out; }
-::view-transition-new(root) { animation: .28s var(--ease) both vt-in; }
-@keyframes vt-out { to { opacity: 0; } } @keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+/* page changes: only the content moves; the tab bar and background stay put */
+#app.in-up { animation: in-up .32s var(--ease) both; }
+#app.in-l { animation: in-l .34s var(--ease) both; }
+#app.in-r { animation: in-r .34s var(--ease) both; }
+@keyframes in-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes in-l { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes in-r { from { opacity: 0; transform: translateX(28px); } }
+#app.drag { transition: none; will-change: transform; }
+#app.snap { transition: transform .35s var(--spring), opacity .35s var(--ease); }
 
 .toast { position: fixed; left: 50%; top: calc(var(--sat) + 12px); transform: translate(-50%, -180%); padding: 12px 20px; font-weight: 650; font-size: 15px; z-index: 60; transition: transform .45s var(--spring); max-width: 90vw; text-align: center; }
 .toast.on { transform: translate(-50%, 0); }
@@ -404,13 +415,10 @@ body.enter #app > *:nth-child(2) { animation-delay: .06s; } body.enter #app > *:
 .sets { gap: 9px; }
 
 /* tab bar tucks down as you scroll */
-.tabs { transition: grid-template-columns .4s var(--ease), padding .4s var(--ease); }
-.tabs .lb { display: block; max-height: 16px; overflow: hidden; transition: max-height .35s var(--ease), opacity .2s; }
-.tabs svg { transition: width .35s var(--ease), height .35s var(--ease); }
-body.tuck .tabs { grid-template-columns: repeat(4, 54px); padding: 4px; }
-body.tuck .tabs a { gap: 0; padding: 9px 0; }
-body.tuck .tabs .lb { max-height: 0; opacity: 0; }
-body.tuck .tabs a svg { width: 22px; height: 22px; }
+.tabs .lb { display: block; transition: opacity .2s var(--ease); }
+body.tuck:not(.focus) .tabs { transform: scale(.84) translateY(8px); }
+body.tuck .tabs .lb { opacity: 0; }
+body.tuck .tabs a svg { transform: translateY(6px); }
 
 /* reminders */
 .fld input[type=time] { border: 0; background: var(--well); border-radius: 12px; padding: 9px 10px; font-size: 16px; min-height: 44px; }
@@ -419,3 +427,24 @@ body.tuck .tabs a svg { width: 22px; height: 22px; }
 .tabs, .wbar, .rest:not(.go) { background: rgba(14, 20, 40, .66); }
 .fld .sub { display: block; line-height: 1.35; margin-top: 2px; }
 .fld + .r { border-top: 1px solid var(--rule); }
+
+/* ── touch: feel native ─────────────────────────────── */
+button, a, label, [role=button], [data-act] { touch-action: manipulation; -webkit-touch-callout: none; }
+button, .tabs, .chip, .btn, .tick { -webkit-user-select: none; user-select: none; }
+.slot .ok { position: absolute; left: 0; top: 0; height: 56px; width: var(--w2, 0px); border-radius: 18px; background: var(--chalk); color: var(--slate); display: flex; align-items: center; padding-left: 16px; overflow: hidden; opacity: var(--k2, 0); }
+.slot .ok svg { width: 24px; height: 24px; flex: none; }
+.sheet { touch-action: pan-y; }
+.grab { width: 44px; height: 5px; margin-bottom: 14px; position: relative; }
+.grab::after { content: ""; position: absolute; inset: -16px -40px; } /* bigger grab area */
+.rest { touch-action: none; }
+
+/* install guide */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; border-top: 1px solid var(--rule); }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; gap: 6px 12px; padding: 16px 4px; border-bottom: 1px solid var(--rule); }
+.steps li::before { content: counter(s); grid-row: span 2; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .1); font: 800 15px var(--font); font-stretch: 125%; }
+.steps b { font-weight: 650; font-size: 17px; }
+.steps p { color: var(--fog); font-size: 15px; }
+.steps p b { font-size: inherit; color: var(--chalk); }
+.installcue { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; padding: 12px 14px 12px 16px; border-radius: 24px; width: 100%; text-align: left; }
+.installcue .t { font-weight: 650; } .installcue .s { font-size: 14px; color: var(--fog); }
+.installcue svg { width: 22px; height: 22px; flex: none; }
