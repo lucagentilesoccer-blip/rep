@@ -1,6 +1,12 @@
 // Training logic: cycle phase, auto-adjusted workouts, history, coach insights.
 import { get, plan, iso, parse, daysBetween, mondayOf } from "./store.js";
 import { readiness, loadable, nextLoadable, healthOn, acwr, hm } from "./body.js";
+import { EXERCISES } from "./exercises.js";
+
+// dumbbells you own: steps go to the next pair up, and targets snap to a pair you have
+const dbs = () => [...(get().settings.dumbbells || [5, 8, 10, 20])].sort((a, b) => a - b);
+const dbUp = (w) => dbs().find((d) => d > w) ?? w;
+const dbSnap = (w) => dbs().filter((d) => d <= w + 0.01).pop() ?? dbs()[0];
 
 // ── cycle ────────────────────────────────────────────
 export function cycleInfo(date = iso()) {
@@ -108,7 +114,7 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
     if (prev) {
       const topW = Math.max(...prev.sets.map((x) => x.w));
       const hit = prev.sets.every((x) => x.r >= topRep(e.reps));
-      const step = (w) => (e.bar ? nextLoadable(w) : w + (e.inc || R.increment));
+      const step = (w) => (e.bar ? nextLoadable(w) : e.db ? dbUp(w) : w + (e.inc || R.increment));
       // effort you tapped after each set: easy / solid / hard / max
       const eff = prev.sets.map((x) => x.rpe).filter(Boolean), allEasy = eff.length && eff.every((x) => x === "easy"), wentMax = eff.includes("max");
       const fine = factor === 1 && !drained;
@@ -118,14 +124,38 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
       else if (fine && hit) { target = up; why = allEasy ? `You hit the top of the range and it felt easy, so go up ${up - topW} lb.` : `You hit the top of the range last time, so go up ${up - topW} lb.`; }
       else if (fine && allEasy && eff.length >= prev.sets.length) { target = step(topW); why = `Every set felt easy last time, so go up ${target - topW} lb.`; }
       else target = topW;
-      if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
+      if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : e.db ? dbSnap(topW * factor) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
+      if (e.db && target) target = dbSnap(target);
     }
     const rows = Array.from({ length: S.kind === "lift" ? sets : 0 }, (_, i) => ({
       w: target ?? "", r: "", done: false, ghost: prev?.sets[i] ? `${prev.sets[i].w || "BW"}×${prev.sets[i].r}` : "",
     }));
     return { ...e, sets: rows, planned: e.sets, rir, prev, target, why, typ: e.log ? typicalE1rm(e.id, date) : 0, done: false };
   });
-  return { key, kind: S.kind, title: S.title, sub: S.sub, tip: S.tip, notes, ex, phase: cyc.phase };
+  return { key, kind: S.kind, title: S.title, sub: S.sub, tip: S.tip, notes, ex: applyTweaks(ex, date, notes), phase: cyc.phase };
+}
+// changes Atlas made to a day's workout (you approved them in the Atlas chat)
+const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+export function findExercise(q) {
+  const n = norm(q); if (!n) return null;
+  const hit = Object.entries(EXERCISES).find(([id, x]) => id === q || norm(x.name) === n) || Object.entries(EXERCISES).find(([, x]) => norm(x.name).includes(n) || n.includes(norm(x.name)));
+  return hit ? { id: hit[0], ...hit[1] } : null;
+}
+function applyTweaks(ex, date, notes) {
+  const T = (get().tweaks || {})[date]; if (!T?.length) return ex;
+  let out = ex.map((e) => ({ ...e }));
+  for (const t of T) {
+    const i = out.findIndex((e) => e.id === t.ex || norm(e.name) === norm(t.ex) || norm(e.name).includes(norm(t.ex)));
+    if (i < 0) continue;
+    const e = out[i];
+    if (t.drop) { out.splice(i, 1); continue; }
+    if (t.swap) { const lib = findExercise(t.swap); Object.assign(e, { id: lib?.id || norm(t.swap), name: lib?.name || t.swap, muscles: lib?.muscles || e.muscles, bar: !!lib?.bar, db: !!lib?.db, prev: null, typ: 0, target: null }); e.sets = e.sets.map((r) => ({ ...r, w: "", ghost: "" })); }
+    if (t.sets) { const n = Math.max(1, Math.min(8, +t.sets)); e.sets = Array.from({ length: n }, (_, k) => e.sets[k] || { ...e.sets[0], done: false }); }
+    if (t.weight) { e.target = +t.weight; e.sets = e.sets.map((r) => ({ ...r, w: +t.weight })); }
+    e.why = t.why ? `Atlas: ${t.why}` : e.why;
+  }
+  notes.push({ tone: "info", t: "Atlas adjusted today's workout", d: T.map((t) => t.why).filter(Boolean).join(" ") || "Changes you approved in the Atlas chat." });
+  return out;
 }
 
 // ── soreness decision ────────────────────────────────

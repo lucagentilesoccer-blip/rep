@@ -26,7 +26,7 @@ function outgoing() {
   const D = get(), { syncKey, ...settings } = D.settings;
   const todayLift = D.digest || null;
   let widget = null; try { widget = widgetSource?.() || null; } catch {}
-  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, widget, v: 1 };
+  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, widget, tweaks: D.tweaks, v: 1 };
 }
 // the Home Screen widget reads a small summary the app keeps fresh (set from app.js, which knows the training logic)
 let widgetSource = null;
@@ -56,6 +56,7 @@ export async function syncNow() {
     for (const h of res?.health || []) { const cur = D.health[h.date] || {}; D.health[h.date] = { ...cur, ...Object.fromEntries(Object.entries({ sleep: h.sleep, hrv: h.hrv, rhr: h.rhr, steps: h.steps, active: h.active, kcal: h.kcal, protein: h.protein }).filter(([, v]) => v != null).map(([k, v]) => [k, +v])), src: h.src || "sync" }; }
     D.schedule = res?.schedule || [];
     D.notes = res?.notes || [];
+    if (typeof res?.about === "string") D.settings.about = res.about; // your About me lives in your database
     save(true);
     await rpc("rep_push", { p_key: key, p_data: outgoing() });
     Object.assign(status, { state: "ok", at: Date.now(), error: null });
@@ -75,3 +76,13 @@ export async function noteSeen(id) { if (enabled()) return rpc("note_seen", { p_
 
 // push local changes automatically (save(true) = came from sync, don't echo)
 onSave((fromSync) => { if (!fromSync) schedulePush(); });
+
+// About me is stored privately in your database (profile table), so Atlas on your PC can read it too
+let aboutT;
+export function saveAbout(text) { if (!enabled()) return; clearTimeout(aboutT); aboutT = setTimeout(() => rpc("profile_set", { p_key: get().settings.syncKey, p_about: text }).catch(() => {}), 1200); }
+
+// ── Atlas chat ──
+// The app posts a message; a small worker on your own computer answers it with the Claude app on your plan.
+export const atlasSend = (body, ctx) => rpc("atlas_send", { p_key: get().settings.syncKey, p_body: body, p_ctx: ctx || null });
+export const atlasThread = (after = 0) => rpc("atlas_thread", { p_key: get().settings.syncKey, p_after: after });
+export const atlasAnswered = (id, body) => rpc("atlas_answered", { p_key: get().settings.syncKey, p_id: id, p_body: body });

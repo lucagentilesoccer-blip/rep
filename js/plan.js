@@ -90,8 +90,8 @@ export const PLAN = {
       kind: "lift", title: "Legs D + speed", sub: "No-game weekends only",
       tip: "Accelerations only once your PT OKs them.",
       ex: [
-        { id: "rfess", name: "Rear-foot split squat", sets: 3, reps: "8 / side", rir: "2", rest: 90, group: "legs", log: true, muscles: ["quads", "glutes", "adductors"] },
-        { id: "sl-rdl", name: "Single-leg RDL", sets: 2, reps: "8 / side", rir: "2", rest: 75, group: "legs", log: true, muscles: ["hamstrings", "glutes"] },
+        { id: "rfess", name: "Rear-foot split squat", db: true, sets: 3, reps: "8 / side", rir: "2", rest: 90, group: "legs", log: true, muscles: ["quads", "glutes", "adductors"] },
+        { id: "sl-rdl", name: "Single-leg RDL", db: true, sets: 2, reps: "8 / side", rir: "2", rest: 75, group: "legs", log: true, muscles: ["hamstrings", "glutes"] },
         { id: "hip-thrust", name: "Hip thrust", sets: 3, reps: "8", rir: "1-2", rest: 90, group: "legs", log: true, bar: true, muscles: ["glutes", "hamstrings"] },
         { id: "calf-raise", name: "Calf raise", sets: 2, reps: "10-12", rir: "1-2", rest: 60, group: "legs", log: true, full: true, bar: true, muscles: ["calves"] },
         { id: "accel", name: "Accelerations 10-20 m @ 85-90%", sets: 5, reps: "1", rest: 75, group: "legs", log: false, full: true, note: "Walk back. Needs PT clearance.", muscles: ["quads", "hamstrings", "calves"] },

@@ -41,5 +41,11 @@ export const EXERCISES = {
   "goblet-squat": { name: "Plate goblet squat", muscles: ["quads", "glutes"], equip: "Plate", cues: ["Hold a plate at your chest", "Elbows inside the knees at the bottom", "Stay tall"] },
   "chin-up": { name: "Chin-up", muscles: ["lats", "biceps"], equip: "Pull-up bar", cues: ["Palms facing you", "Chest to the bar", "Full hang each rep"] },
   "shrug": { name: "Smith shrug", muscles: ["upperback"], equip: "Smith machine", bar: true, cues: ["Straight arms", "Shoulders up to your ears", "Pause 1 second at the top"] },
+  // dumbbells (5, 8, 10, 20 lb by default; set yours in Settings). Weights are per hand.
+  "goblet-squat": { name: "Goblet squat", muscles: ["quads", "glutes", "core"], equip: "Dumbbell", db: true, cues: ["Hold the bell at your chest, elbows down", "Sit between your heels, chest tall", "Knees track over your toes", "Pause 1 second at the bottom"] },
+  "db-row": { name: "One-arm dumbbell row", muscles: ["lats", "upperback", "biceps"], equip: "Dumbbell", db: true, cues: ["Hand and knee on the bench, flat back", "Pull the elbow toward your hip", "Pause and squeeze at the top", "Full stretch at the bottom"] },
+  "db-curl": { name: "Dumbbell curl", muscles: ["biceps"], equip: "Dumbbell", db: true, cues: ["Elbows pinned to your sides", "Turn the pinky up as you curl", "Squeeze at the top", "3 seconds down"] },
+  "db-lat-raise": { name: "Dumbbell lateral raise", muscles: ["shoulders"], equip: "Dumbbell", db: true, cues: ["Slight forward lean", "Lead with the elbows", "Stop at shoulder height", "Slow on the way down"] },
+  "db-rdl": { name: "Dumbbell single-leg RDL", muscles: ["hamstrings", "glutes"], equip: "Dumbbell", db: true, cues: ["Bell in the opposite hand to the standing leg", "Hips square to the floor", "Soft standing knee, reach the back heel long", "Stand up by squeezing the glute"] },
 };
 export const GROUP_OF = (muscles = []) => (muscles.some((m) => ["quads", "hamstrings", "glutes", "adductors", "calves"].includes(m)) ? "legs" : muscles[0] === "core" ? "core" : "upper");

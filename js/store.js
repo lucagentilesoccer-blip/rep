@@ -11,7 +11,9 @@ const blank = () => ({
   loads: [],             // practices/games: { id, date, kind, min, rpe }
   weights: [],           // bodyweight: { date, lb }
   schedule: [],          // practices/games from your calendar (via Claude): { id, start, end, kind, title }
-  notes: [],             // notes Claude or Claude Duet left for Atlas: { id, at, author, body }
+  notes: [],             // notes Claude, Claude Duet or Atlas left: { id, at, author, body, topic }
+  atlas: [],             // Atlas chat thread: { id, role, body, actions, status, created_at }
+  tweaks: {},            // { "2026-12-03": [{ ex, swap, sets, weight, drop }] } changes Atlas made to a day's workout
   digest: null,          // today's plan summary, used for push reminders
   settings: {
     cycleStart: iso(mondayOf(new Date())),
@@ -22,6 +24,7 @@ const blank = () => ({
     about: "",           // "About me" for Ask Claude. Stays on this phone.
     bar: 35,             // empty bar weight (lb)
     plates: [45, 25, 10],// plates you own (lb, each)
+    dumbbells: [5, 8, 10, 20], // dumbbells you own (lb, each)
   },
   planOverride: null,    // edited plan JSON from Settings
 });

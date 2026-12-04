@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.6.0";
+const VERSION = "7.0.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -94,33 +94,79 @@ function countUp(root) {
 }
 
 // ── TODAY ────────────────────────────────────────────
+// ── TODAY: your day as a timeline ────────────────────
+// Morning routine, the lift, practices and games from your calendar, and the before-bed routine, in time order.
+const hhmm = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
+const clockOf = (mins) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+function dayNodes(date) {
+  const P = plan(), day = L.dayPlan(date), s = get().settings, R = s.reminders || {}, nodes = [];
+  const checksDone = (key) => { const S = P.sessions[key]; return S ? (get().checks[`${date}:${key}`] || []).length >= S.ex.length : false; };
+  if (day.am && P.sessions[day.am]) nodes.push({ kind: "routine", key: day.am, at: hhmm(s.morningAt || "07:00"), label: "Morning", done: checksDone(day.am) });
+  const S = day.lift ? P.sessions[day.lift] : null;
+  const liftAt = day.weekend ? hhmm("11:00") : hhmm(R.lift || "15:30");
+  if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
+  else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
+  else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
+  else nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") });
+  const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
+  if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
+  else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
+  const bed = (hhmm(R.bed || "21:45") ?? 1305) + 30;
+  nodes.push({ kind: "routine", key: "nightly", at: bed, label: "Before bed", done: checksDone("nightly") });
+  return nodes.sort((a, b) => a.at - b.at);
+}
+function nodeHTML(n, date, ctx) {
+  const P = plan(), s = get().settings, isToday = date === iso();
+  const head = (title, sub) => `<div class="nk">${esc(n.label)}</div><div class="nt">${esc(title)}</div>${sub ? `<div class="ns">${sub}</div>` : ""}`;
+  if (n.kind === "lift") {
+    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>`; }
+    const w = ctx.w, mins = Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5);
+    return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div>${mastHTML(w.title)}<p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(ctx.phase)}.</p>
+      <ul class="lifts">${w.ex.map((e, k) => `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>
+      ${w.notes.length ? `<div class="notes">${w.notes.map(noteHTML).join("")}</div>` : ""}
+      <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
+      <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>
+      <button class="link" data-act="other-workouts">Do a different workout</button>`;
+  }
+  if (n.kind === "session") { const S = P.sessions[n.key]; return head(S.title, esc(S.sub || "")) + (isToday ? `<button class="btn block" data-act="open-routine" data-key="${n.key}" style="margin-top:12px">Open ${esc(S.title.toLowerCase())}</button>` : ""); }
+  if (n.kind === "rest") return `<div class="nk">${esc(n.label)}</div>${isToday && !ctx.compact ? mastHTML("Rest day") : `<div class="nt">Rest day</div>`}<p class="meta">No lift today. Recovery is when the muscle actually gets built.</p>${isToday && !ctx.compact ? `<button class="btn block" data-act="open-routine" data-key="recovery" style="margin-top:12px">Easy recovery routine</button><button class="link" data-act="other-workouts">Train anyway</button>` : ""}`;
+  if (n.kind === "games") return `<div class="nk">Weekend</div><div class="nt">How many games?</div><p class="meta">Pick above and the day's session appears here.</p>`;
+  if (n.kind === "routine") {
+    const S = P.sessions[n.key]; if (!S) return "";
+    const t = (get().checks[`${date}:${n.key}`] || []).length;
+    return `<button class="nrow" data-act="open-routine" data-key="${n.key}">${head(S.title, `${t} of ${S.ex.length} done`)}<span class="chev">${I.chev}</span></button>`;
+  }
+  if (n.kind === "event") {
+    const ev = n.ev, lg = get().loads.filter((l) => l.date === date).find((l) => (ev ? l.ev === ev.id : true));
+    const title = ev ? ev.title || n.label : n.title, sub = lg ? `Logged ${lg.min} min at ${lg.rpe}/10 effort` : isToday ? "Log it afterwards so recovery counts it" : "";
+    return isToday ? `<button class="nrow" data-act="load-log"${ev ? ` data-ev="${esc(ev.id)}"` : ""}>${head(title, esc(sub))}<span class="chev">${I.chev}</span></button>` : head(title, esc(sub));
+  }
+  return "";
+}
+function timelineHTML(date, ctx = {}) {
+  const nodes = dayNodes(date), isToday = date === iso(), now = nowMins();
+  // the next thing still to do today gets the glowing dot
+  const next = isToday ? nodes.find((n) => !n.done && n.at + 90 >= now) : null;
+  return `<ol class="day">${nodes.map((n, k) => {
+    const state = n.done ? "done" : n === next ? "now" : isToday && n.at + 90 < now && n.kind !== "lift" ? "past" : "";
+    return `<li class="node n-${n.kind} ${state}" style="--k:${k}"><time class="plate">${n.loose ? "Night" : clockOf(n.at).replace(/:00/, "").replace(" ", "")}</time><span class="dot" aria-hidden="true">${n.done ? I.check : ""}</span><div class="nb">${nodeHTML(n, date, ctx)}</div></li>`;
+  }).join("")}</ol>`;
+}
+
 VIEWS.today = () => {
   const P = plan(), date = iso(), day = L.dayPlan(date), cyc = L.cycleInfo(date), s = get().settings;
   if (day.weekend && day.games == null) { const g = eventsOn(date).filter((e) => e.kind === "game").length; if (g) { s.games[L.weekendKey(date)] = Math.min(2, g); save(); return VIEWS.today(); } }
   const r = B.readiness(date), h = B.healthOn(date) || {}, ck = get().checkins.filter((c) => c.date === date).pop();
   digest(date, day);
-  const hr = new Date().getHours(), greet = hr < 12 ? "Morning" : hr < 17 ? "Afternoon" : "Evening";
   let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>${weekStrip(date)}`;
   if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !s.installSeen) x += `<a class="glass installcue" href="#install">${I.share}<span class="grow"><span class="t">Put Rep on your Home Screen</span><br><span class="s">Full screen, works offline, and gets reminders</span></span><span class="chev">${I.chev}</span></a>`;
   const act = get().active;
-  if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:12px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
-  if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:12px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
-
-  // hero: today's workout
+  if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:14px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
+  if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:14px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
   const S = day.lift ? P.sessions[day.lift] : null;
-  const phase = `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`;
-  if (S?.kind === "lift") {
-    const done = get().sessions.some((q) => q.date === date && q.key === day.lift);
-    const w = L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score });
-    const mins = Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5);
-    x += `<section class="hero"><div class="kick">${done ? `<span class="stamp">Done today</span>` : esc(day.weekend ? "Today's workout" : "After school")}</div>${mastHTML(S.title)}<p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(phase)}.</p>
-      <ul class="lifts">${w.ex.map((e, k) => `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(e.reps.replace(/\s/g, ""))}</span></li>`).join("")}</ul>
-      ${w.notes.length ? `<div class="notes">${w.notes.map(noteHTML).join("")}</div>` : ""}
-      <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
-      <button class="btn chalk block" data-act="checkin" data-key="${day.lift}">${done ? "Log another session" : "Start workout"}</button></section>`;
-  } else if (S) x += `<section class="hero"><div class="kick">Today</div>${mastHTML(S.title)}<p class="meta">${esc(S.sub || "")}</p><div class="gap"></div><button class="btn chalk block" data-act="open-routine" data-key="${day.lift}">Open ${esc(S.title.toLowerCase())}</button></section>`;
-  else if (day.weekend && day.games == null) x += `<section class="hero">${mastHTML("How many games?")}<p class="meta">Pick above and today's session appears here.</p></section>`;
-  else x += `<section class="hero"><div class="kick">${greet}</div>${mastHTML("Rest day")}<p class="meta">No lift today. Recovery is when the muscle actually gets built.</p><div class="gap"></div><button class="btn block" data-act="open-routine" data-key="recovery">Easy recovery routine</button></section>`;
+  const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
+  x += timelineHTML(date, ctx);
 
   // vitals: one glass strip you can tap into; readiness wears its ring
   const RC2 = 2 * Math.PI * 19, arc = r ? RC2 * (1 - r.score / 100) : RC2;
@@ -129,19 +175,17 @@ VIEWS.today = () => {
     <button data-act="health-edit"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">sleep</span></button>
     <button data-act="health-edit"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">HRV</span></button>
     <button data-act="checkin-only"><b class="v plate">${ck ? ck.level : "—"}<small>/10</small></b><span class="k">sore</span></button></div>`;
-  x += `<a class="coachline" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(atlasLine(r))}</p></a>`;
-
-  const logged = get().loads.filter((l) => l.date === date), evs = eventsOn(date);
-  const evRows = evs.length ? evs.map((ev) => { const lg = logged.find((l) => l.ev === ev.id); return `<button class="r" data-act="load-log" data-ev="${esc(ev.id)}"><span class="pip ${lg ? "on" : ev.kind === "game" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(ev.title || (ev.kind === "game" ? "Game" : "Practice"))}</span><br><span class="s">${esc(timeOf(ev.start))}${ev.end ? ` to ${esc(timeOf(ev.end))}` : ""}${lg ? `. Logged at ${lg.rpe}/10 effort` : ". Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")
-    : `<button class="r" data-act="load-log"><span class="pip ${logged.length ? "on" : ""}"></span><span class="grow"><span class="t">${esc(day.night || (logged.length ? "Other training" : "Log a practice or game"))}</span><br><span class="s">${logged.length ? logged.map((l) => `Logged ${l.min} min at ${l.rpe}/10 effort`).join(", ") : day.night ? "Log it afterwards so recovery counts it" : "Anything outside the gym counts toward recovery"}</span></span><span class="chev">${I.chev}</span></button>`;
-  x += `<div class="sec">${evs.length ? "On your calendar today" : "Tonight"}</div><div class="list">${evRows}</div>
-    <div class="sec">Routines</div><div class="list">${day.am ? routineRow(day.am, date, "Morning") : ""}${routineRow("nightly", date, "Before bed")}</div>`;
-  const rc = B.recap(date);
-  if (rc.lifts || rc.practices || rc.games) x += `<div class="sec">This week</div><div class="list"><button class="r" data-act="recap"><span class="grow"><span class="t">${rc.lifts} lift${rc.lifts === 1 ? "" : "s"}, ${rc.sets} sets${rc.prs.length ? `, ${rc.prs.length} PR${rc.prs.length > 1 ? "s" : ""}` : ""}</span><br><span class="s">Share your weekly recap</span></span><span class="chev">${I.chev}</span></button></div>`;
-  x += `<div class="sec">Other sessions<button data-act="plan-builder">Edit plan</button></div><div class="list">${Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== day.am && k !== "nightly").map(([k, S2]) =>
-    `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
+  const an = atlasNote("today");
+  x += `<a class="coachline" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(an ? an.body : atlasLine(r))}</p><span class="chev">${I.chev}</span></a>`;
   return x;
 };
+function otherWorkouts() {
+  const P = plan(), day = L.dayPlan(iso());
+  sheet(`<h2 style="font-size:28px;margin-bottom:4px">Other workouts</h2><p class="fog sm" style="margin-bottom:10px">Swap today's plan for something else. Your week adjusts around it.</p>
+    <div class="list">${Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== "nightly").map(([k, S2]) =>
+    `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>
+    <div class="stack"><button class="btn ghost block" data-act="plan-builder">Edit your plan</button></div>`);
+}
 // the headline is set word by word so the launch can stamp each word up from below
 const mastHTML = (t) => `<h2 class="mast">${esc(t).split(" ").map((w, k) => `<span class="w" style="--k:${k}"><span>${w}</span></span>`).join(" ")}</h2>`;
 // Monday to Sunday, like plates on a rack: a bar under lift days, a dot under routines, today stamped in chalk
@@ -154,11 +198,11 @@ function weekStrip(date) {
   }).join("")}</nav>`;
 }
 function daySheet(ds) {
-  const dp = L.dayPlan(ds), P = plan(), S = dp.lift ? P.sessions[dp.lift] : null, logged = L.lifts().filter((q) => q.date === ds), isToday = ds === iso();
-  const body = logged.length ? `<div class="list">${logged.map((q) => `<button class="r" data-act="hist" data-id="${q.id}"><span class="pip on"></span><span class="grow"><span class="t">${esc(q.title)}</span><br><span class="s">${q.ex.reduce((t, e) => t + e.sets.filter((z) => z.done).length, 0)} sets logged</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`
-    : S?.kind === "lift" ? `<ul class="lifts">${S.ex.map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>` : `<p class="fog" style="margin-top:6px">${S ? esc(S.sub || "") : dp.weekend && dp.games == null ? "Depends on how many games you have." : "Rest. Recovery is when the muscle gets built."}</p>`;
-  sheet(`<div class="xs fog">${esc(fmt(ds))}</div><h2 style="font-size:30px;margin:2px 0 8px">${esc(logged.length ? "Lifted" : S ? S.title : "Rest day")}</h2>${body}
-    <div class="stack">${!logged.length && S?.kind === "lift" && !isToday ? `<button class="btn chalk block" data-act="checkin" data-key="${dp.lift}">Do this one today</button>` : ""}${!logged.length && S && S.kind !== "lift" ? `<button class="btn block" data-act="open-routine" data-key="${dp.lift}">Open ${esc(S.title.toLowerCase())}</button>` : ""}<button class="btn ghost block" data-act="close">Close</button></div>`);
+  const dp = L.dayPlan(ds), S = dp.lift ? plan().sessions[dp.lift] : null, logged = L.lifts().filter((q) => q.date === ds), isToday = ds === iso();
+  sheet(`<div class="xs fog">${esc(fmt(ds, { weekday: "long", month: "long", day: "numeric" }))}</div><h2 style="font-size:30px;margin:2px 0 14px">${esc(isToday ? "Today" : logged.length ? "Lifted" : S ? S.title : "Rest day")}</h2>
+    ${logged.length ? `<div class="list" style="margin-bottom:14px">${logged.map((q) => `<button class="r" data-act="hist" data-id="${q.id}"><span class="pip on"></span><span class="grow"><span class="t">${esc(q.title)}</span><br><span class="s">${q.ex.reduce((t, e) => t + e.sets.filter((z) => z.done).length, 0)} sets logged</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>` : ""}
+    <div class="sheetday">${timelineHTML(ds, { compact: true })}</div>
+    <div class="stack">${!logged.length && S?.kind === "lift" && !isToday ? `<button class="btn chalk block" data-act="checkin" data-key="${dp.lift}">Do this one today</button>` : ""}<button class="btn ghost block" data-act="close">Close</button></div>`);
 }
 // calendar events (synced by Claude) for a local date
 function eventsOn(date) { return (get().schedule || []).filter((e) => iso(new Date(e.start)) === date).sort((a, b) => (a.start < b.start ? -1 : 1)); }
@@ -170,7 +214,7 @@ function digest(date, day) {
 }
 function atlasLine(r) {
   const ins = L.insights(iso()), top = ins.find((n) => n.tone === "warn") || ins.find((n) => n.tone === "watch");
-  const nt = (get().notes || []).find((n) => !(get().seenNotes || []).includes(n.id));
+  const nt = (get().notes || []).find((n) => n.author !== "atlas" && !(get().seenNotes || []).includes(n.id));
   if (nt) return `${nt.author === "duet" ? "Claude Duet" : "Claude"} left you a note: ${nt.body}`;
   if (!r) return "Tell me how sore you are and how you slept, and I'll tell you how hard to go today.";
   const base = r.key === "ready" ? "You're recovered. Today's a good day to push the top of your rep ranges." : r.key === "steady" ? "You're in decent shape. Do the plan as written and save PR attempts for a fresher day." : "Your body's still catching up. A short session or recovery will do more for you today than grinding.";
@@ -284,7 +328,6 @@ function exHTML(e, i, active) {
     <div class="ex-foot"><button data-act="set-add" data-i="${i}">Add set</button>${e.bar ? `<button data-act="plates" data-v="${tw || get().settings.bar}">Plates</button>` : ""}${e.alts?.length ? `<button data-act="swap" data-i="${i}">Swap exercise</button>` : ""}</div></div></div></section>`;
 }
 let clockT;
-after.coach = () => { const D = get(), ids = (D.notes || []).map((n) => n.id).filter((id) => !(D.seenNotes || []).includes(id)); if (ids.length) { D.seenNotes = [...(D.seenNotes || []), ...ids].slice(-50); save(true); ids.forEach((id) => Sync.noteSeen(id)); } };
 after.workout = () => { clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"); if (!c || !get().active) return clearInterval(clockT); c.textContent = mmss((Date.now() - get().active.startedAt) / 1000); }, 1000); };
 function tick(el) {
   const row = el.closest(".set"), i = +row.dataset.i, j = +row.dataset.j, a = get().active, e = a.ex[i], s = e.sets[j], card = $(`#ex${i}`);
@@ -596,28 +639,140 @@ function histSheet(id) {
 }
 
 // ── ATLAS (coach) ────────────────────────────────────
-const PRESETS = ["Review my last 4 weeks", "Plan my next leg day", "Something pinches. What should I swap?", "Am I recovering well enough?", "How do I get more defined abs?"];
-let askQ = "";
+// ── ATLAS ────────────────────────────────────────────
+// Chat runs through your database: the app posts, a worker on your PC answers with the Claude app on your plan.
+// While the PC is off, Atlas gives a quick answer from your data and the full reply comes when it's back.
+const SUGGEST = ["Should I train hard today?", "I'm short on time", "Something feels tight", "Why these weights?", "How was my week?"];
+const atlas = { seen: null, pending: [], poll: null, more: false, sending: false };
+const workerOnline = () => !!atlas.seen && Date.now() - new Date(atlas.seen).getTime() < 90e3;
+// newest note Atlas (or Claude) left for a screen, if it's from the last day and a half
+function atlasNote(topic) {
+  const n = (get().notes || []).filter((q) => q.topic === topic).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  return n && Date.now() - new Date(n.at).getTime() < 36 * 3600e3 ? n : null;
+}
+const atlasStrip = (topic) => { const n = atlasNote(topic); return n ? `<a class="coachline small" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(n.body)}</p></a>` : ""; };
+// light formatting for Atlas replies: paragraphs, bullet lines and **bold**
+const fmtMsg = (t) => esc(t).split(/\n{2,}/).map((p) => (/^\s*[-•] /m.test(p) ? `<ul>${p.split("\n").map((l) => l.replace(/^\s*[-•] /, "")).filter(Boolean).map((l) => `<li>${l}</li>`).join("")}</ul>` : `<p>${p.replace(/\n/g, "<br>")}</p>`)).join("").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+function actionHTML(m, a, i) {
+  const k = `${m.id}:${i}`, done = (get().atlasApplied || {})[k];
+  const what = a.type === "tweak" ? (a.changes || []).map((c) => c.drop ? `Skip ${c.ex}` : c.swap ? `${c.ex} → ${c.swap}` : `${c.ex}: ${[c.sets ? `${c.sets} sets` : "", c.weight ? `${c.weight} lb` : ""].filter(Boolean).join(", ")}`).join("<br>")
+    : a.type === "log" ? (a.entries || []).map((e) => `${esc(e.ex)}: ${(e.sets || []).map((q) => `${q.w ? `${q.w}×` : ""}${q.r}`).join(", ")}`).join("<br>") : "";
+  return `<div class="act glass"><div class="grow"><b>${esc(a.label || (a.type === "log" ? "Log these sets" : "Change today's workout"))}</b><p>${what}</p></div><button class="btn ${done ? "ghost" : "chalk"} sm" data-act="atlas-apply" data-m="${m.id}" data-i="${i}" ${done ? "disabled" : ""}>${done ? "Done" : "Apply"}</button></div>`;
+}
+function threadHTML() {
+  const msgs = get().atlas || [];
+  if (!msgs.length) return `<p class="fog empty">Ask anything about your training. Atlas sees your plan, your lifts, check-ins, Watch data and your About me.</p>`;
+  const last = msgs[msgs.length - 1], waiting = last.role === "user" && last.status !== "error";
+  return msgs.map((m) => m.role === "user" ? `<div class="msg me ${m.status === "error" ? "err" : ""}"><p>${esc(m.body)}</p></div>`
+    : `<div class="msg at"><span class="breath" aria-hidden="true"></span><div class="mb">${fmtMsg(m.body)}${(m.actions || []).map((a, i) => actionHTML(m, a, i)).join("")}</div></div>`).join("")
+    + (waiting ? `<div class="msg at typing"><span class="breath" aria-hidden="true"></span><div class="mb"><p class="fog">${workerOnline() ? "Atlas is thinking" : "Saved. Atlas answers in full as soon as your PC is on."}</p>${workerOnline() ? `<i class="dots"><b></b><b></b><b></b></i>` : ""}</div></div>` : "");
+}
+function atlasStatus() {
+  if (!Sync.enabled()) return `<span class="st"><i class="dot"></i>Turn on cloud sync to chat</span>`;
+  return workerOnline() ? `<span class="st"><i class="dot fresh"></i>Online on your PC</span>` : `<span class="st"><i class="dot steady"></i>Your PC is off. Quick answers now, full replies later</span>`;
+}
 VIEWS.coach = () => {
-  const ins = L.insights(iso()), r = B.readiness();
-  return `<header class="top"><div class="row" style="gap:14px;align-items:center"><span class="breath" style="width:46px;height:46px" aria-hidden="true"></span><div><div class="date">Your coach</div><h1>Atlas</h1></div></div></header>
-    <div class="lede"><p style="font-size:19px;line-height:1.45">${esc(atlasLine(r))}</p></div>
-    ${(get().notes || []).length ? `<div class="sec">Notes from Claude</div><div class="list">${get().notes.map((n) => `<div class="note ${(get().seenNotes || []).includes(n.id) ? "" : "good"}"><div><b>${n.author === "duet" ? "Claude Duet" : "Claude"}, ${esc(new Date(n.at).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}</b><p style="color:var(--chalk)">${esc(n.body)}</p></div></div>`).join("")}</div>` : ""}
-    <div class="sec">What I'm noticing</div><div class="list">${ins.map(noteHTML).join("")}</div>
-    <div class="sec">Ask Atlas anything</div>
-    <div class="hscroll">${PRESETS.map((p) => `<button class="chip" data-act="preset" data-v="${esc(p)}" aria-pressed="${askQ === p}">${esc(p)}</button>`).join("")}</div>
-    <textarea id="askQ" rows="3" placeholder="My hip felt tight after squats. What should I change?" style="margin-top:12px">${esc(askQ)}</textarea>
-    <div class="stack"><button class="btn chalk block" data-act="ask">Ask in Claude</button><button class="btn ghost block" data-act="ask-copy">Copy for Claude Duet</button></div>
-    <p class="xs dim" style="margin:8px 6px 0">${Sync.enabled() ? "Your training syncs to your Supabase database, so Claude and Claude Duet can read it through the Supabase connector and leave notes here. " : ""}Atlas sends Claude your plan, the last 4 weeks of lifts, check-ins, Watch data and these notes. It runs on your Claude plan at no extra cost, and nothing leaves your phone until you tap.</p>`;
+  const ins = L.insights(iso()), wk = atlasNote("week") || (get().notes || []).find((n) => n.topic === "week" && Date.now() - new Date(n.at).getTime() < 7 * 864e5);
+  const topical = ["today", "body", "progress"].map(atlasNote).filter(Boolean);
+  const shown = atlas.more ? ins : ins.slice(0, 3);
+  return `<header class="top"><div class="row" style="gap:14px;align-items:center"><span class="breath" style="width:46px;height:46px" aria-hidden="true"></span><div><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div></div></header>
+    ${wk ? `<div class="sec">Weekly check-in</div><div class="lede"><div class="mb">${fmtMsg(wk.body)}</div></div>` : ""}
+    <div class="sec">What I'm noticing</div><div class="list">${topical.map((n) => `<div class="note good"><div><b>From Atlas</b><p>${esc(n.body)}</p></div></div>`).join("")}${shown.map(noteHTML).join("")}</div>
+    ${ins.length > 3 ? `<button class="link" data-act="atlas-more">${atlas.more ? "Show less" : `Show ${ins.length - 3} more`}</button>` : ""}
+    <div class="sec">Chat</div><div class="thread" id="thread">${threadHTML()}</div>
+    <div class="hscroll suggest">${SUGGEST.map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <button class="link" data-act="ask">Open in the Claude app instead</button>`;
 };
+after.coach = () => {
+  const D = get(), ids = (D.notes || []).map((n) => n.id).filter((id) => !(D.seenNotes || []).includes(id)); if (ids.length) { D.seenNotes = [...(D.seenNotes || []), ...ids].slice(-50); save(true); ids.forEach((id) => Sync.noteSeen(id)); }
+  atlasFetch(); atlasPoll(); requestAnimationFrame(() => { const t = $("#thread"); if (t && (get().atlas || []).length) t.lastElementChild?.scrollIntoView({ block: "end" }); }); };
+async function atlasFetch() {
+  if (!Sync.enabled()) return;
+  try {
+    const r = await Sync.atlasThread(0);
+    atlas.seen = r.worker_seen; atlas.pending = r.pending || [];
+    const before = JSON.stringify(get().atlas || []);
+    get().atlas = (r.msgs || []).slice(-60); if (JSON.stringify(get().atlas) !== before) save(true);
+    if (view === "coach") { const t = $("#thread"), st = $("#atStat"); if (t && JSON.stringify(get().atlas) !== before) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); } if (st) st.innerHTML = atlasStatus(); }
+  } catch {}
+}
+function atlasPoll() {
+  clearTimeout(atlas.poll); if (view !== "coach" || !Sync.enabled()) return;
+  atlas.poll = setTimeout(async () => { await atlasFetch(); atlasPoll(); }, atlas.pending.length ? 2000 : 12000);
+}
+// quick answers from your own data while the PC is off (the full reply still comes later)
+function quickAnswer(q) {
+  const t = q.toLowerCase(), r = B.readiness(), date = iso(), day = L.dayPlan(date), S = day.lift ? plan().sessions[day.lift] : null;
+  if (/sore|tight|hurt|pain|pinch|ache/.test(t)) return "Quick answer: if it's a sharp or pinching pain, skip that exercise today and tell me which one. If it's normal soreness, check in on Today and I'll trim sets on the sore muscles. Hip or quad trouble: keep the PT work, drop anything that pinches.";
+  if (/short|time|quick|busy|rushed/.test(t)) return "Quick answer: tap Short on time on Today. It keeps the main lifts and drops the extras, about 20 to 25 minutes. Something is always better than nothing.";
+  if (/weight|how much|why.*(these|this)|heav/.test(t) && S?.kind === "lift") { const w = L.buildWorkout(day.lift, { date, ready: r?.score }); return "Quick answer: today's weights come from your last session.\n\n" + w.ex.filter((e) => e.target).slice(0, 4).map((e) => `- ${e.name}: ${e.target} lb. ${e.why || ""}`).join("\n"); }
+  if (/train|lift|today|ready|hard|push|rest/.test(t)) return r ? `Quick answer: readiness is ${r.score}, ${r.t.toLowerCase()}. ${r.score >= 70 ? "Train as planned and push the top of your rep ranges." : r.score >= 50 ? "Train, but leave an extra rep in the tank on every set." : "Go light today or do the recovery routine. Sleep is the fix."}` : "Quick answer: check in on Today first so I can see your sleep and soreness, then I'll tell you how hard to go.";
+  if (/sleep/.test(t)) return `Quick answer: aim for ${plan().rules.sleepTarget || 8.5} hours. Your readiness and your lifts follow your sleep more than anything else.`;
+  return null;
+}
+async function atlasSendMsg(text) {
+  text = (text || "").trim(); if (!text || atlas.sending) return;
+  if (!Sync.enabled()) return toast("Turn on cloud sync in Settings to chat with Atlas");
+  atlas.sending = true;
+  const D = get(); D.atlas = [...(D.atlas || []), { id: `tmp${Date.now()}`, role: "user", body: text, status: "pending" }];
+  const t = $("#thread"); if (t) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" }); }
+  const inp = $("#atlasIn"); if (inp) { inp.value = ""; inp.style.height = ""; }
+  try {
+    const m = await Sync.atlasSend(text, { date: iso(), view, active: !!D.active, at: new Date().toString() });
+    if (!workerOnline()) { const qa = quickAnswer(text); if (qa) await Sync.atlasAnswered(m.id, qa); }
+    await atlasFetch(); atlasPoll();
+  } catch (e) { toast(`Couldn't send: ${e.message}`); D.atlas = D.atlas.filter((q) => !String(q.id).startsWith("tmp")); if (t) t.innerHTML = threadHTML(); }
+  atlas.sending = false;
+}
+// apply what Atlas suggested, once you tap Apply
+function atlasApply(mid, i) {
+  const D = get(), m = (D.atlas || []).find((q) => String(q.id) === String(mid)), a = m?.actions?.[i]; if (!a) return;
+  const date = a.date || iso();
+  if (a.type === "tweak") {
+    D.tweaks = { ...(D.tweaks || {}), [date]: [...((D.tweaks || {})[date] || []), ...(a.changes || [])] };
+    if (D.active && date === iso()) for (const c of a.changes || []) {
+      const k = D.active.ex.findIndex((e) => e.id === c.ex || e.name.toLowerCase().includes(String(c.ex).toLowerCase())); if (k < 0) continue;
+      const e = D.active.ex[k], started = e.sets.some((q) => q.done);
+      if (c.drop && !started) { D.active.ex.splice(k, 1); continue; }
+      if (c.swap && !started) { const lib = L.findExercise(c.swap); Object.assign(e, { id: lib?.id || e.id, name: lib?.name || c.swap, muscles: lib?.muscles || e.muscles, bar: !!lib?.bar, prev: null, typ: 0 }); e.sets.forEach((q) => { q.w = ""; q.ghost = ""; }); }
+      if (c.sets) { const n = Math.max(e.sets.filter((q) => q.done).length, Math.min(8, +c.sets)); e.sets = Array.from({ length: n }, (_, j) => e.sets[j] || { w: e.sets[0]?.w || "", r: "", done: false, ghost: "" }); }
+      if (c.weight) { e.target = +c.weight; e.sets.forEach((q) => { if (!q.done) q.w = +c.weight; }); }
+    }
+    toast(D.active ? "Workout updated" : "Today's workout updated");
+  } else if (a.type === "log") {
+    const entries = a.entries || [];
+    if (D.active) for (const en of entries) {
+      const e = D.active.ex.find((x) => x.name.toLowerCase().includes(String(en.ex).toLowerCase())); if (!e) continue;
+      for (const q of en.sets || []) { const row = e.sets.find((x) => !x.done) || (e.sets.push({ w: "", r: "", done: false, ghost: "" }), e.sets[e.sets.length - 1]); Object.assign(row, { w: +q.w || 0, r: +q.r || 0, done: true }); }
+    }
+    else D.sessions.push({ id: uid(), date, key: "atlas", kind: "lift", title: a.title || "Logged with Atlas", startedAt: Date.now(), endedAt: Date.now(), notes: "Logged by talking to Atlas",
+      ex: entries.map((en) => { const lib = L.findExercise(en.ex); return { id: lib?.id || String(en.ex).toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: lib?.name || en.ex, muscles: lib?.muscles || [], group: lib ? GROUP_OF(lib.muscles) : "upper", log: true, reps: "", sets: (en.sets || []).map((q) => ({ w: +q.w || 0, r: +q.r || 0, done: true })) }; }) });
+    toast("Logged");
+  }
+  D.atlasApplied = { ...(D.atlasApplied || {}), [`${mid}:${i}`]: true };
+  save(); haptic(); const t = $("#thread"); if (t) t.innerHTML = threadHTML();
+}
+// the chat box lives outside the page so it stays put while pages slide
+const dock = document.createElement("div"); dock.id = "dock";
+dock.innerHTML = `<div class="composer glass"><textarea id="atlasIn" rows="1" placeholder="Message Atlas" aria-label="Message Atlas" enterkeyhint="send"></textarea><button class="send" data-act="atlas-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>`;
+document.body.append(dock);
+dock.addEventListener("click", (ev) => { if (ev.target.closest("[data-act=atlas-send]")) atlasSendMsg($("#atlasIn").value); });
+const atlasIn = $("#atlasIn");
+atlasIn.addEventListener("input", () => { atlasIn.style.height = "auto"; atlasIn.style.height = Math.min(120, atlasIn.scrollHeight) + "px"; });
+atlasIn.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); atlasSendMsg(atlasIn.value); } });
+atlasIn.addEventListener("focus", () => document.body.classList.add("typing"));
+atlasIn.addEventListener("blur", () => setTimeout(() => document.body.classList.remove("typing"), 120));
 async function askClaude(copyOnly) {
-  const q = ($("#askQ")?.value || "").trim() || askQ || PRESETS[0], prompt = L.claudePrompt(q);
+  const q = ($("#atlasIn")?.value || "").trim() || "Review my last 4 weeks", prompt = L.claudePrompt(q);
   try { await navigator.clipboard.writeText(prompt); } catch {}
   if (copyOnly) return toast("Copied. Paste it into Claude Duet or Claude.");
   const short = prompt.length < 7000;
   toast(short ? "Opening Claude" : "Copied. Paste it into Claude.");
   const a = document.createElement("a"); a.href = short ? `https://claude.ai/new?q=${encodeURIComponent(prompt)}` : "https://claude.ai/new"; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
 }
+
+// Atlas's notes for Body and Progress sit right under each screen's header
+for (const topic of ["body", "progress"]) { const f = VIEWS[topic]; VIEWS[topic] = () => { const h = f(), i = h.indexOf("</header>"), strip = atlasStrip(topic); return i < 0 || !strip ? h : h.slice(0, i + 9) + strip + h.slice(i + 9); }; }
 
 // ── SETTINGS ─────────────────────────────────────────
 // settings icons: small tinted tiles, one colour per group, so the page scans in a glance
@@ -656,6 +811,7 @@ VIEWS.settings = () => {
       <div class="fld">${ico("cycle", "t-gold")}<span class="grow">Cycle started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date" aria-label="Week 1 of this cycle started"></div>
       ${act("cycle-now", "cycle", "t-gold", "Start a new cycle this week")}
       <div class="fld">${ico("bar", "t-gold")}<span class="grow">Bar weight</span><span class="unit"><input type="number" inputmode="decimal" value="${s.bar}" data-act="bar" aria-label="Bar weight in pounds"><span class="fog sm">lb</span></span></div>
+      <div class="fld">${ico("plates", "t-gold")}<span class="grow">Dumbbells you own</span><span class="unit"><input type="text" value="${esc((s.dumbbells || []).join(", "))}" data-act="dbs-own" aria-label="Dumbbells you own, in pounds" style="width:136px;text-align:right"><span class="fog sm">lb</span></span></div>
       <div class="fld">${ico("plates", "t-gold")}<span class="grow">Plates you own</span><span class="unit"><input type="text" value="${esc(s.plates.join(", "))}" data-act="plates-own" aria-label="Plates you own, in pounds" style="width:136px;text-align:right"><span class="fog sm">lb</span></span></div></div>
 
     <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Rest timer sound")}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
@@ -893,6 +1049,7 @@ document.addEventListener("click", (ev) => {
     case "ci-save": commitCheckin(); closeSheet(); render(); toast("Checked in"); break;
     case "tick": tick(el); break;
     case "day": haptic(); daySheet(v); break;
+    case "other-workouts": otherWorkouts(); break;
     case "eff": { const sl = el.closest(".slot"), q = D.active.ex[+sl.dataset.i].sets[+sl.dataset.j]; q.rpe = q.rpe === v ? undefined : v; el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === q.rpe)); save(); if (q.rpe) haptic(); break; }
     case "ex-open": $(`#ex${el.dataset.i}`).classList.toggle("open"); break;
     case "set-add": { const e = D.active.ex[+el.dataset.i]; const last = e.sets[e.sets.length - 1]; e.sets.push({ w: last?.w ?? "", r: "", done: false, ghost: last?.ghost || "" }); save(); keepScroll(render); break; }
@@ -929,7 +1086,9 @@ document.addEventListener("click", (ev) => {
     case "photo-del": Ph.remove(el.dataset.id).then(() => { closeSheet(); keepScroll(render); toast("Photo deleted"); }); break;
     case "recap": shareRecap(); break;
     case "pick-ex": pickEx = v; keepScroll(render); break;
-    case "preset": askQ = v; document.querySelectorAll("[data-act=preset]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)); $("#askQ").value = v; break;
+    case "atlas-suggest": atlasSendMsg(v); break;
+    case "atlas-apply": atlasApply(el.dataset.m, +el.dataset.i); break;
+    case "atlas-more": atlas.more = !atlas.more; keepScroll(render); break;
     case "ask": askClaude(false); break;
     case "ask-copy": askClaude(true); break;
     case "hist": histSheet(el.dataset.id); break;
@@ -956,7 +1115,7 @@ document.addEventListener("click", (ev) => {
     case "bd-rest": { const e = bd.S.ex[+el.dataset.i]; e.rest = Math.max(0, Math.min(600, (e.rest || 0) + +v)); keepScroll(render); break; }
     case "bd-ss": { const e = bd.S.ex[+v]; e.ss = !e.ss; keepScroll(render); break; }
     case "bd-add": pickerSheet(); break;
-    case "bd-pick": { const x = EXERCISES[v], lift = bd.S.kind === "lift"; bd.S.ex.push(lift ? { id: v, name: x.name, sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: GROUP_OF(x.muscles), log: true, muscles: x.muscles, bar: !!x.bar } : { id: v, name: x.name, reps: "2 × 10", group: GROUP_OF(x.muscles) }); closeSheet(); keepScroll(render); toast(`Added ${x.name}`); break; }
+    case "bd-pick": { const x = EXERCISES[v], lift = bd.S.kind === "lift"; bd.S.ex.push(lift ? { id: v, name: x.name, sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: GROUP_OF(x.muscles), log: true, muscles: x.muscles, bar: !!x.bar, db: !!x.db } : { id: v, name: x.name, reps: "2 × 10", group: GROUP_OF(x.muscles) }); closeSheet(); keepScroll(render); toast(`Added ${x.name}`); break; }
     case "sync-on": D.settings.syncKey = Sync.newKey(); save(true); toast("Cloud sync on"); Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); keepScroll(render); break;
     case "sync-now": Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); break;
     case "sync-key": keySheet(); break;
@@ -978,6 +1137,7 @@ document.addEventListener("change", async (ev) => {
   if (a === "rem-time" && t.value) { D.settings.reminders[t.dataset.v] = t.value; save(); toast("Reminder time saved"); }
   if (a === "cycle-date" && t.value) { D.settings.cycleStart = t.value; save(); toast("Cycle date saved"); }
   if (a === "bar" && +t.value > 0) { D.settings.bar = +t.value; save(); toast("Bar weight saved"); }
+  if (a === "dbs-own") { const v = t.value.split(/[,\s]+/).map(Number).filter((n) => n > 0); if (v.length) { D.settings.dumbbells = v.sort((x, y) => x - y); save(); toast("Dumbbells saved"); } }
   if (a === "plates-own") { const p = t.value.split(/[,\s]+/).map(Number).filter((q) => q > 0); if (p.length) { D.settings.plates = p; save(); toast("Plates saved"); } }
   if (a === "wk-lift" || a === "wk-am") { const P = editPlan(), d = t.dataset.v; P.week[d] = { ...(P.week[d] || {}), [a === "wk-lift" ? "lift" : "am"]: t.value || null }; save(); toast("Week updated"); }
   if (a === "health-url") { D.settings.healthUrl = t.value.trim(); save(); toast(t.value ? "Sync address saved" : "Health sync off"); }
@@ -988,13 +1148,12 @@ document.addEventListener("input", (ev) => {
   const t = ev.target, a = t.dataset.act;
   if (a === "ci-level") { ci.level = +t.value; const n = $("#ciNum"); n.textContent = ci.level; n.style.color = COL[vTone(L.soreVerdict(ci.level))]; reSheet("#ciDyn", ciDyn()); }
   if (a === "ld-rpe") { ld.rpe = +t.value; $("#ldR").textContent = `${ld.rpe} of 10`; }
-  if (t.id === "askQ") askQ = t.value;
   if (a === "lib-q") { libQ = t.value; $("#libList").innerHTML = libRows(); }
   if (a === "pick-q") $("#pickList").innerHTML = pickRows(t.value);
   if (a === "bd-title") bd.S.title = t.value;
   if (a === "bd-sub") bd.S.sub = t.value;
   if (a === "bd-reps") bd.S.ex[+t.dataset.i].reps = t.value;
-  if (a === "about") { get().settings.about = t.value; saveSoon(); }
+  if (a === "about") { get().settings.about = t.value; saveSoon(); Sync.saveAbout(t.value); }
 });
 document.addEventListener("keydown", (ev) => { if ((ev.key === " " || ev.key === "Enter") && ["rtick", "ex-open", "photo", "muscle"].includes(ev.target.dataset?.act)) { ev.preventDefault(); ev.target.click(); } });
 
