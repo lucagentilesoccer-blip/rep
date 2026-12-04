@@ -29,6 +29,10 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - Gestures (bottom of app.js): slide along the tab bar to scrub tabs, swipe between tabs, swipe from the left edge to go back, drag sheets and the rest timer down to close, swipe a set right to tick or left to delete, hold + or − to repeat. Page changes animate `#app` only (`in-l`, `in-r`, `in-up`), never the tab bar. Don't bring back View Transitions on the root: they made the tab bar flash.
 - The tab bar centres without transforms (iOS repaint flicker) and only animates transform and opacity. Its sliding pill is `.ind`, positioned by `--i`.
 - Background refreshes (sync, Watch data, returning to the app) go through `softRefresh()`: it only re-renders when the data actually changed, and renders `still` (no count-ups, growing bars or chart traces). Never call a plain `render()` after a sync; that looked like the app reloading.
+- Today: week strip (`weekStrip`, tap a day for `daySheet`), the headline built by `mastHTML` (each word in a mask), lifts with today's weights, and the vitals strip (one glass control with the readiness ring).
+- Launch sequence (CSS under "launch: slow down"): aura blooms, week settles, headline words stamp up, lifts follow, then the rest and the tab bar docks, about 1.6 s. `softRefresh` waits until it's done.
+- Tab bar scrub runs on requestAnimationFrame in the bar's own unscaled space: the pill follows 1:1, stretches with speed, rubber-bands at the ends and springs into place on release.
+- Settings rows use tinted icon tiles (`ico(name, tone)`), one tone per group.
 - Motion: one entrance on launch. Everything else responds to what the user does (set tick, folding, PR sheen, sheets, rest ring). Respect `prefers-reduced-motion`.
 - No all-caps labels and no middle-dot meta strings. Use sentence case, tap targets of 44px or more, and inputs of 16px or more.
 

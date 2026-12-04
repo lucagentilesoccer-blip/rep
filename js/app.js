@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.5.0";
+const VERSION = "6.6.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -75,6 +75,7 @@ function render(still = false) {
   lastSig = sig();
 }
 function softRefresh() {
+  if (document.body.classList.contains("enter")) return void setTimeout(softRefresh, 2700); // don't interrupt the launch
   if (["workout", "edit"].includes(view) || $("#scrim") || G || scrub) return;
   if (document.activeElement?.matches?.("input, textarea, select")) return;
   if (sig() === lastSig) return;
@@ -99,7 +100,7 @@ VIEWS.today = () => {
   const r = B.readiness(date), h = B.healthOn(date) || {}, ck = get().checkins.filter((c) => c.date === date).pop();
   digest(date, day);
   const hr = new Date().getHours(), greet = hr < 12 ? "Morning" : hr < 17 ? "Afternoon" : "Evening";
-  let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>`;
+  let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>${weekStrip(date)}`;
   if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !s.installSeen) x += `<a class="glass installcue" href="#install">${I.share}<span class="grow"><span class="t">Put Rep on your Home Screen</span><br><span class="s">Full screen, works offline, and gets reminders</span></span><span class="chev">${I.chev}</span></a>`;
   const act = get().active;
   if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:12px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
@@ -112,20 +113,22 @@ VIEWS.today = () => {
     const done = get().sessions.some((q) => q.date === date && q.key === day.lift);
     const w = L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score });
     const mins = Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5);
-    x += `<section class="hero"><div class="kick">${done ? `<span class="stamp">Done today</span>` : esc(day.weekend ? "Today's workout" : "After school")}</div><h2 class="mast">${esc(S.title)}</h2><p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(phase)}.</p>
-      <ul class="lifts">${w.ex.map((e) => `<li><span>${esc(e.name)}</span><span class="plate">${e.sets.length}×${esc(e.reps.replace(/\s/g, ""))}</span></li>`).join("")}</ul>
+    x += `<section class="hero"><div class="kick">${done ? `<span class="stamp">Done today</span>` : esc(day.weekend ? "Today's workout" : "After school")}</div>${mastHTML(S.title)}<p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(phase)}.</p>
+      <ul class="lifts">${w.ex.map((e, k) => `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(e.reps.replace(/\s/g, ""))}</span></li>`).join("")}</ul>
       ${w.notes.length ? `<div class="notes">${w.notes.map(noteHTML).join("")}</div>` : ""}
       <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
       <button class="btn chalk block" data-act="checkin" data-key="${day.lift}">${done ? "Log another session" : "Start workout"}</button></section>`;
-  } else if (S) x += `<section class="hero"><div class="kick">Today</div><h2 class="mast">${esc(S.title)}</h2><p class="meta">${esc(S.sub || "")}</p><div class="gap"></div><button class="btn chalk block" data-act="open-routine" data-key="${day.lift}">Open ${esc(S.title.toLowerCase())}</button></section>`;
-  else if (day.weekend && day.games == null) x += `<section class="hero"><h2 class="mast">How many games?</h2><p class="meta">Pick above and today's session appears here.</p></section>`;
-  else x += `<section class="hero"><div class="kick">${greet}</div><h2 class="mast">Rest day</h2><p class="meta">No lift today. Recovery is when the muscle actually gets built.</p><div class="gap"></div><button class="btn block" data-act="open-routine" data-key="recovery">Easy recovery routine</button></section>`;
+  } else if (S) x += `<section class="hero"><div class="kick">Today</div>${mastHTML(S.title)}<p class="meta">${esc(S.sub || "")}</p><div class="gap"></div><button class="btn chalk block" data-act="open-routine" data-key="${day.lift}">Open ${esc(S.title.toLowerCase())}</button></section>`;
+  else if (day.weekend && day.games == null) x += `<section class="hero">${mastHTML("How many games?")}<p class="meta">Pick above and today's session appears here.</p></section>`;
+  else x += `<section class="hero"><div class="kick">${greet}</div>${mastHTML("Rest day")}<p class="meta">No lift today. Recovery is when the muscle actually gets built.</p><div class="gap"></div><button class="btn block" data-act="open-routine" data-key="recovery">Easy recovery routine</button></section>`;
 
-  x += `<div class="chips-row">
-    <button class="glass pill stat" data-act="${r ? "ready-detail" : "checkin-only"}"><span class="dot ${r ? BAND[r.key] : ""}"></span>${r ? `<span class="v plate" data-count="${r.score}">${r.score}</span><span class="k">${esc(r.t)}</span>` : `<span class="k" style="color:var(--chalk);font-weight:600">Check in</span>`}</button>
-    <button class="glass pill stat" data-act="health-edit"><span class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</span><span class="k">sleep</span></button>
-    <button class="glass pill stat" data-act="health-edit"><span class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</span><span class="k">HRV</span></button>
-    <button class="glass pill stat" data-act="checkin-only"><span class="v plate">${ck ? ck.level : "—"}</span><span class="k">sore</span></button></div>`;
+  // vitals: one glass strip you can tap into; readiness wears its ring
+  const RC2 = 2 * Math.PI * 19, arc = r ? RC2 * (1 - r.score / 100) : RC2;
+  x += `<div class="vitals glass">
+    <button data-act="${r ? "ready-detail" : "checkin-only"}" aria-label="${r ? `Readiness ${r.score}, ${esc(r.t)}` : "Check in"}"><span class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19" style="stroke:${r ? COL[BAND[r.key]] : "var(--dim)"};stroke-dasharray:${RC2.toFixed(1)};--off:${arc.toFixed(1)}"/></svg><b class="plate"${r ? ` data-count="${r.score}"` : ""}>${r ? r.score : "?"}</b></span><span class="k">${r ? esc(r.t) : "Check in"}</span></button>
+    <button data-act="health-edit"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">sleep</span></button>
+    <button data-act="health-edit"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">HRV</span></button>
+    <button data-act="checkin-only"><b class="v plate">${ck ? ck.level : "—"}<small>/10</small></b><span class="k">sore</span></button></div>`;
   x += `<a class="coachline" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(atlasLine(r))}</p></a>`;
 
   const logged = get().loads.filter((l) => l.date === date), evs = eventsOn(date);
@@ -139,6 +142,24 @@ VIEWS.today = () => {
     `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
   return x;
 };
+// the headline is set word by word so the launch can stamp each word up from below
+const mastHTML = (t) => `<h2 class="mast">${esc(t).split(" ").map((w, k) => `<span class="w" style="--k:${k}"><span>${w}</span></span>`).join(" ")}</h2>`;
+// Monday to Sunday, like plates on a rack: a bar under lift days, a dot under routines, today stamped in chalk
+function weekStrip(date) {
+  const mon = mondayOf(parse(date)), P = plan(), lifted = new Set(L.lifts().map((q) => q.date));
+  return `<nav class="week" aria-label="This week">${Array.from({ length: 7 }, (_, k) => {
+    const d = new Date(mon); d.setDate(d.getDate() + k); const ds = iso(d), dp = L.dayPlan(ds), S = dp.lift ? P.sessions[dp.lift] : null;
+    const kind = lifted.has(ds) ? "done" : S?.kind === "lift" ? "lift" : S || dp.am ? "routine" : "rest";
+    return `<button class="wd ${kind} ${ds === date ? "today" : ds < date ? "past" : ""}" data-act="day" data-v="${ds}" style="--k:${k}" aria-label="${esc(fmt(ds))}: ${esc(lifted.has(ds) ? "lifted" : S ? S.title : "rest")}"><span class="l">${esc(fmt(ds, { weekday: "narrow" }))}</span><span class="n plate">${d.getDate()}</span><i></i></button>`;
+  }).join("")}</nav>`;
+}
+function daySheet(ds) {
+  const dp = L.dayPlan(ds), P = plan(), S = dp.lift ? P.sessions[dp.lift] : null, logged = L.lifts().filter((q) => q.date === ds), isToday = ds === iso();
+  const body = logged.length ? `<div class="list">${logged.map((q) => `<button class="r" data-act="hist" data-id="${q.id}"><span class="pip on"></span><span class="grow"><span class="t">${esc(q.title)}</span><br><span class="s">${q.ex.reduce((t, e) => t + e.sets.filter((z) => z.done).length, 0)} sets logged</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`
+    : S?.kind === "lift" ? `<ul class="lifts">${S.ex.map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>` : `<p class="fog" style="margin-top:6px">${S ? esc(S.sub || "") : dp.weekend && dp.games == null ? "Depends on how many games you have." : "Rest. Recovery is when the muscle gets built."}</p>`;
+  sheet(`<div class="xs fog">${esc(fmt(ds))}</div><h2 style="font-size:30px;margin:2px 0 8px">${esc(logged.length ? "Lifted" : S ? S.title : "Rest day")}</h2>${body}
+    <div class="stack">${!logged.length && S?.kind === "lift" && !isToday ? `<button class="btn chalk block" data-act="checkin" data-key="${dp.lift}">Do this one today</button>` : ""}${!logged.length && S && S.kind !== "lift" ? `<button class="btn block" data-act="open-routine" data-key="${dp.lift}">Open ${esc(S.title.toLowerCase())}</button>` : ""}<button class="btn ghost block" data-act="close">Close</button></div>`);
+}
 // calendar events (synced by Claude) for a local date
 function eventsOn(date) { return (get().schedule || []).filter((e) => iso(new Date(e.start)) === date).sort((a, b) => (a.start < b.start ? -1 : 1)); }
 const timeOf = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -599,21 +620,67 @@ async function askClaude(copyOnly) {
 }
 
 // ── SETTINGS ─────────────────────────────────────────
+// settings icons: small tinted tiles, one colour per group, so the page scans in a glance
+const IC = {
+  plan: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="3"/>',
+  cycle: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>',
+  bar: '<path d="M6.5 7v10M17.5 7v10M3.5 10v4M20.5 10v4M6.5 12h11"/>',
+  plates: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  widgets: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  watch: '<rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6l1-3h4l1 3M9 18l1 3h4l1-3"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 17.5h2"/>',
+  sound: '<path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  atlas: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/>',
+  up: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  down: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+};
+const ico = (k, tone) => `<span class="ico ${tone}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg></span>`;
 VIEWS.settings = () => {
-  const s = get().settings, edited = !!get().planOverride;
-  const sw = (k, label) => `<div class="fld"><span>${label}</span><button class="switch" role="switch" aria-checked="${!!s[k]}" data-act="toggle" data-v="${k}" aria-label="${label}"></button></div>`;
-  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><h1 style="margin:0 4px 6px">Settings</h1>
-    <div class="sec">About me</div><textarea data-act="about" rows="4" placeholder="Age, sports, goals, injuries, PT rules, equipment. Atlas shares this with Claude only when you tap Ask.">${esc(s.about || "")}</textarea>
-    <p class="xs dim" style="margin:6px 6px 0">Saved on this phone, never in the app's public code.</p>
-    <div class="sec">Bar and plates</div><div class="list"><div class="fld"><span>Bar weight, lb</span><input type="number" inputmode="decimal" value="${s.bar}" data-act="bar"></div><div class="fld"><span>Plates you own, lb</span><input type="text" value="${esc(s.plates.join(", "))}" data-act="plates-own" style="width:150px;text-align:right"></div></div>
-    <div class="sec">Training cycle</div><div class="list"><div class="fld"><span>Week 1 started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date"></div><button class="r" data-act="cycle-now"><span class="grow t">Start a new cycle this week</span><span class="chev">${I.chev}</span></button></div>
+  const s = get().settings, edited = !!get().planOverride, R = s.reminders || {};
+  const remOn = R.on && pushOK() && Notification.permission === "granted";
+  const link = (href, k, tone, label, val = "") => `<a class="r" href="${href}">${ico(k, tone)}<span class="grow t">${label}</span>${val ? `<span class="s">${val}</span>` : ""}<span class="chev">${I.chev}</span></a>`;
+  const act = (a, k, tone, label, val = "", extra = "") => `<button class="r" data-act="${a}"${extra}>${ico(k, tone)}<span class="grow t">${label}</span>${val ? `<span class="s">${val}</span>` : ""}<span class="chev">${I.chev}</span></button>`;
+  const sw = (key, k, tone, label) => `<div class="fld">${ico(k, tone)}<span class="grow">${label}</span><button class="switch" role="switch" aria-checked="${!!s[key]}" data-act="toggle" data-v="${key}" aria-label="${label}"></button></div>`;
+  const chip = (tone, t) => `<span class="st"><i class="dot ${tone}"></i>${t}</span>`;
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header>
+    <h1 style="margin:0 4px 10px">Settings</h1>
+    <div class="status">${chip(Sync.enabled() ? (Sync.status.state === "error" ? "drained" : "fresh") : "", Sync.enabled() ? `<span id="syncStat">${syncLabel()}</span>` : "Cloud sync off")}${chip(remOn ? "fresh" : "", remOn ? "Reminders on" : "Reminders off")}${chip(standalone() ? "fresh" : "steady", standalone() ? "Home Screen app" : "Running in Safari")}</div>
+
+    <div class="sec">Training</div><div class="list">
+      ${link("#builder", "plan", "t-gold", "Workouts and week", edited ? "Customized" : "Default")}
+      <div class="fld">${ico("cycle", "t-gold")}<span class="grow">Cycle started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date" aria-label="Week 1 of this cycle started"></div>
+      ${act("cycle-now", "cycle", "t-gold", "Start a new cycle this week")}
+      <div class="fld">${ico("bar", "t-gold")}<span class="grow">Bar weight</span><span class="unit"><input type="number" inputmode="decimal" value="${s.bar}" data-act="bar" aria-label="Bar weight in pounds"><span class="fog sm">lb</span></span></div>
+      <div class="fld">${ico("plates", "t-gold")}<span class="grow">Plates you own</span><span class="unit"><input type="text" value="${esc(s.plates.join(", "))}" data-act="plates-own" aria-label="Plates you own, in pounds" style="width:136px;text-align:right"><span class="fog sm">lb</span></span></div></div>
+
+    <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Rest timer sound")}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
+
     <div class="sec">Reminders</div>${remindersBlock()}
-    <div class="sec">During workouts</div><div class="list">${sw("sound", "Rest timer sound")}${sw("wake", "Keep screen awake")}</div>
-    <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="list"><div class="fld"><span>Status</span><span class="fog sm" id="syncStat">${syncLabel()}</span></div><button class="r" data-act="sync-now"><span class="grow t">Sync now</span><span class="chev">${I.chev}</span></button><a class="r" href="#widget"><span class="grow t">Widgets</span><span class="s">Home and Lock Screen</span><span class="chev">${I.chev}</span></a><a class="r" href="#watch"><span class="grow t">Apple Watch auto-sync</span><span class="s">Setup guide</span><span class="chev">${I.chev}</span></a><button class="r" data-act="sync-key"><span class="grow t">Use Rep on another device</span><span class="chev">${I.chev}</span></button></div>
-      <p class="xs dim" style="margin:6px 6px 0">Workouts, check-ins and settings sync to your own Supabase database. Photos never leave this phone.</p>`
-    : `<div class="list"><button class="r" data-act="sync-on"><span class="grow"><span class="t">Turn on cloud sync</span><br><span class="s">Backs up your training, enables Apple Watch auto-sync, and lets Claude and Claude Duet see your workouts</span></span><span class="chev">${I.chev}</span></button><button class="r" data-act="sync-join"><span class="grow t">I already use Rep on another device</span><span class="chev">${I.chev}</span></button></div>`}
-    <div class="sec">Plan</div><div class="list"><a class="r" href="#install"><span class="grow t">Install on iPhone</span><span class="s">${standalone() ? "Installed" : "How to"}</span><span class="chev">${I.chev}</span></a><a class="r" href="#builder"><span class="grow t">Workouts and week</span><span class="s">${edited ? "Customized" : "Default"}</span><span class="chev">${I.chev}</span></a></div>
-    <div class="sec">Your data</div><div class="list"><button class="r" data-act="export"><span class="grow t">Export backup</span><span class="chev">${I.chev}</span></button><label class="r" style="cursor:pointer"><span class="grow t">Import backup</span><input type="file" accept="application/json,.json" data-act="import" hidden><span class="chev">${I.chev}</span></label><button class="r" data-act="wipe"><span class="grow" style="color:var(--drained)">Erase everything</span></button></div>
+
+    <div class="sec">On your iPhone</div><div class="list">
+      ${link("#widget", "widgets", "t-fresh", "Widgets", "Home and Lock Screen")}
+      ${link("#watch", "watch", "t-fresh", "Apple Watch auto-sync")}
+      ${link("#install", "phone", "t-fresh", "Install on iPhone", standalone() ? "Installed" : "How to")}</div>
+
+    <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="list">
+      ${act("sync-now", "cloud", "t-sky", "Sync now")}
+      ${act("sync-key", "key", "t-sky", "Use Rep on another device")}</div>
+      <p class="foot">Workouts, check-ins and settings sync to your own Supabase database. Photos never leave this phone.</p>`
+    : `<div class="list"><button class="r" data-act="sync-on">${ico("cloud", "t-sky")}<span class="grow"><span class="t">Turn on cloud sync</span><br><span class="s">Backs up your training and powers Watch sync, widgets and reminders</span></span><span class="chev">${I.chev}</span></button>
+      ${act("sync-join", "key", "t-sky", "I already use Rep on another device")}</div>`}
+
+    <div class="sec">Atlas</div><div class="about">${ico("atlas", "t-lilac")}<textarea data-act="about" rows="4" placeholder="Age, sports, goals, injuries, PT rules, equipment">${esc(s.about || "")}</textarea></div>
+    <p class="foot">What Atlas knows about you. It stays on this phone and goes to Claude only when you tap Ask.</p>
+
+    <div class="sec">Your data</div><div class="list">
+      ${act("export", "up", "t-fog", "Export backup")}
+      <label class="r" style="cursor:pointer">${ico("down", "t-fog")}<span class="grow t">Import backup</span><input type="file" accept="application/json,.json" data-act="import" hidden><span class="chev">${I.chev}</span></label>
+      <button class="r" data-act="wipe">${ico("trash", "t-red")}<span class="grow t" style="color:var(--drained)">Erase everything</span></button></div>
     <p class="xs dim" style="text-align:center;margin-top:28px">Rep ${VERSION}</p>`;
 };
 // ── REMINDERS (web push from your Supabase database) ──
@@ -625,10 +692,10 @@ function remindersBlock() {
   const msg = (t, d) => `<div class="list">${noteHTML({ tone: "info", t, d })}</div>`;
   if (!Sync.enabled()) return msg("Turn on cloud sync first", "Reminders are sent from your own database, so they need cloud sync. It's further down this page.");
   if (!pushOK() || !standalone()) return msg("Open Rep from your Home Screen", "In Safari, tap Share, then Add to Home Screen. Open Rep from that icon and you can turn reminders on here. Needs iOS 16.4 or later.");
-  if (!R.on || Notification.permission !== "granted") return `<div class="list"><button class="r" data-act="push-on"><span class="grow"><span class="t">Turn on reminders</span><br><span class="s">A nudge on lift days, a lights-out reminder, and a heads-up the night before a game</span></span><span class="chev">${I.chev}</span></button></div>`;
-  const row = (k, label, sub) => `<div class="fld"><span class="grow">${label}<span class="xs fog sub">${sub}</span></span><input type="time" value="${esc(R[k] || R.keep?.[k] || REM_DEF[k])}" data-act="rem-time" data-v="${k}" ${R[k] ? "" : "disabled"} aria-label="${label} time"><button class="switch" role="switch" aria-checked="${!!R[k]}" data-act="rem-on" data-v="${k}" aria-label="${label}"></button></div>`;
+  if (!R.on || Notification.permission !== "granted") return `<div class="list"><button class="r" data-act="push-on">${ico("bell", "t-coral")}<span class="grow"><span class="t">Turn on reminders</span><br><span class="s">A nudge on lift days, a lights-out reminder, and a heads-up the night before a game</span></span><span class="chev">${I.chev}</span></button></div>`;
+  const row = (k, label, sub) => `<div class="fld">${ico("bell", "t-coral")}<span class="grow">${label}<span class="xs fog sub">${sub}</span></span><input type="time" value="${esc(R[k] || R.keep?.[k] || REM_DEF[k])}" data-act="rem-time" data-v="${k}" ${R[k] ? "" : "disabled"} aria-label="${label} time"><button class="switch" role="switch" aria-checked="${!!R[k]}" data-act="rem-on" data-v="${k}" aria-label="${label}"></button></div>`;
   return `<div class="list">${row("lift", "Lift", "Lift days, if not logged yet")}${row("bed", "Lights out", "30 min before bed")}${row("gameEve", "Night before a game", "From your calendar")}
-    <button class="r" data-act="push-test"><span class="grow t">Send a test</span><span class="s">Arrives within 15 min</span></button><button class="r" data-act="push-off"><span class="grow" style="color:var(--fog)">Turn off reminders</span></button></div>`;
+    <button class="r indent" data-act="push-test"><span class="grow t">Send a test</span><span class="s">Arrives within 15 min</span></button><button class="r indent" data-act="push-off"><span class="grow" style="color:var(--fog)">Turn off reminders</span></button></div>`;
 }
 const b64u = (b) => { const p = (b + "=".repeat((4 - (b.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"), r = atob(p); return Uint8Array.from(r, (c) => c.charCodeAt(0)); };
 async function subscribePush() {
@@ -713,13 +780,13 @@ VIEWS.widget = () => {
       ${step("Get Scriptable", `Download <b>Scriptable</b> from the App Store. It's free. <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener" style="color:var(--chalk);text-decoration:underline">Open in the App Store</a>`)}
       ${step("Copy the script", "Tap <b>Copy widget script</b> at the bottom. Your sync key is already inside, so treat it like a password.")}
       ${step("Paste it into Scriptable", "Open Scriptable, tap <b>+</b>, and paste. Tap the title at the top and rename it <b>Rep</b>. Tap the play button to preview every widget, then tap <b>Done</b>.")}
-      ${step("Make the Open Rep shortcut", "This is what lets a tap on the widget open Rep. Tap <b>Copy app link</b> below. In the Shortcuts app, tap <b>+</b>, add the action <b>Open URLs</b>, and paste the link into it. Name the shortcut exactly <b>Open Rep</b> and tap <b>Done</b>.")}
+      ${step("Make the Open Rep shortcut, in the Shortcuts app", "This one goes in Apple's <b>Shortcuts</b> app, not Scriptable. If you made an Open Rep script in Scriptable, delete it there. Tap <b>Copy link and open Shortcuts</b> below. In the new shortcut, tap <b>Search Actions</b>, add <b>Open URLs</b>, tap <b>URL</b> and paste. Tap the name at the top, call it exactly <b>Open Rep</b>, then tap <b>Done</b>.")}
       ${step("Add a widget", "Press and hold an empty spot on your Home Screen, tap <b>Edit</b>, then <b>Add Widget</b>. Search for <b>Scriptable</b>, pick a size and tap <b>Add Widget</b>.")}
       ${step("Point it at Rep", "Press and hold the widget, tap <b>Edit Widget</b>, set <b>Script</b> to <b>Rep</b>, and type a <b>Parameter</b> from the list above, or leave it blank for today's workout. Add as many as you like.")}
       ${step("Optional: Lock Screen", "Press and hold your Lock Screen, tap <b>Customize</b>, then <b>Lock Screen</b>. Tap the widget row, choose <b>Scriptable</b>, add the circle or the rectangle, then tap it to set the script and parameter.")}
     </ol>
     <p class="xs dim" style="margin:12px 6px 0">Widgets refresh about every 30 minutes. Your plan and week update whenever you open Rep, and sleep and HRV update when your Watch shortcut runs. A tap flashes the Shortcuts app for a moment on its way to Rep, and Rep opens on Today.</p>
-    <div class="stack"><button class="btn chalk block" data-act="widget-copy" ${on ? "" : "disabled"}>Copy widget script</button><button class="btn block" data-act="copy" data-v="${WEBAPP}">Copy app link</button></div>`;
+    <div class="stack"><button class="btn chalk block" data-act="widget-copy" ${on ? "" : "disabled"}>Copy widget script</button><button class="btn block" data-act="shortcut-make">Copy link and open Shortcuts</button></div>`;
 };
 after.widget = () => { if (!widgetSrc) fetch("widget/rep-widget.js").then((r) => r.text()).then((t) => (widgetSrc = t)).catch(() => {}); };
 function copyWidget() {
@@ -825,6 +892,7 @@ document.addEventListener("click", (ev) => {
     case "ci-go": startWorkout(v); break;
     case "ci-save": commitCheckin(); closeSheet(); render(); toast("Checked in"); break;
     case "tick": tick(el); break;
+    case "day": haptic(); daySheet(v); break;
     case "eff": { const sl = el.closest(".slot"), q = D.active.ex[+sl.dataset.i].sets[+sl.dataset.j]; q.rpe = q.rpe === v ? undefined : v; el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === q.rpe)); save(); if (q.rpe) haptic(); break; }
     case "ex-open": $(`#ex${el.dataset.i}`).classList.toggle("open"); break;
     case "set-add": { const e = D.active.ex[+el.dataset.i]; const last = e.sets[e.sets.length - 1]; e.sets.push({ w: last?.w ?? "", r: "", done: false, ghost: last?.ghost || "" }); save(); keepScroll(render); break; }
@@ -896,6 +964,7 @@ document.addEventListener("click", (ev) => {
     case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect: ${Sync.status.error}`); }); break; }
     case "push-on": enablePush(); break;
     case "widget-copy": copyWidget(); break;
+    case "shortcut-make": navigator.clipboard.writeText(WEBAPP).catch(() => {}).finally(() => { toast("Link copied"); setTimeout(() => (location.href = "shortcuts://create-shortcut"), 500); }); break;
     case "install-done": D.settings.installSeen = true; save(); navDir = "prev"; location.hash = "today"; break;
     case "push-off": disablePush(); break;
     case "push-test": D.settings.reminders.test = date; save(); toast("Test on its way. It arrives within 15 minutes."); break;
@@ -1050,26 +1119,50 @@ document.addEventListener("pointerdown", (ev) => {
 // tab bar: slide your finger along it to scrub between tabs (the pill follows and lifts), tap the current tab to jump to the top
 const tabsEl = $("#tabs"), indEl = tabsEl.querySelector(".ind");
 let scrub = null, scrubbed = false;
-const tabAt = (x) => { const as = [...tabsEl.querySelectorAll("a")]; let k = 0, best = 1e9; as.forEach((a, i) => { const r = a.getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2)); if (d < best) { best = d; k = i; } }); return k; };
+// positions are worked out in the bar's own (unscaled) space, so it doesn't matter that the bar is mid-way through un-tucking
+const tabLocal = (x) => { const r = tabsEl.getBoundingClientRect(); return (x - r.left) / (r.width / tabsEl.offsetWidth); };
+const tabCenters = () => [...tabsEl.querySelectorAll("a")].map((a) => a.offsetLeft + a.offsetWidth / 2);
+const tabAt = (lx) => { const c = tabCenters(); let k = 0; c.forEach((v, i) => { if (Math.abs(lx - v) < Math.abs(lx - c[k])) k = i; }); return k; };
+// The pill is a drop of glass under your finger: it lifts when you touch, follows you 1:1, stretches with speed,
+// gives a little at the ends, and springs into the tab you let go on.
+function scrubFrame() {
+  if (!scrub) return;
+  const S = scrub; S.v *= 0.86; // speed relaxes when your finger slows down
+  if (S.moved) {
+    const lx = tabLocal(S.x); let cx = lx;
+    if (cx < S.min) cx = S.min - Math.min(28, (S.min - cx) * 0.3);
+    if (cx > S.max) cx = S.max + Math.min(28, (cx - S.max) * 0.3);
+    const off = cx - S.min, sp = Math.min(1, Math.abs(S.v) * 0.9);
+    indEl.style.transform = `translateX(${off.toFixed(1)}px) scale(${(1.1 + sp * 0.32).toFixed(3)}, ${(1.08 - sp * 0.12).toFixed(3)})`;
+    const k = tabAt(lx);
+    if (k !== S.k) { S.k = k; haptic(); tabsEl.querySelectorAll("a").forEach((a, i) => a.classList.toggle("hot", i === k)); }
+  }
+  S.raf = requestAnimationFrame(scrubFrame);
+}
 tabsEl.addEventListener("touchstart", (ev) => {
-  const t = ev.touches[0], as = tabsEl.querySelectorAll("a"), r0 = as[0].getBoundingClientRect(), r3 = as[as.length - 1].getBoundingClientRect();
-  const sc = r0.width / as[0].offsetWidth; // the bar is scaled down when tucked
-  scrub = { x: t.clientX, moved: false, k: tabAt(t.clientX), min: r0.left + r0.width / 2, max: r3.left + r3.width / 2, w: r0.width, sc };
+  const t = ev.touches[0], c = tabCenters();
   document.body.classList.remove("tuck");
+  scrub = { x0: t.clientX, x: t.clientX, t: performance.now(), v: 0, moved: false, k: tabAt(tabLocal(t.clientX)), min: c[0], max: c[c.length - 1], col: tabsEl.querySelector("a").offsetWidth };
+  tabsEl.classList.add("press");
+  scrub.raf = requestAnimationFrame(scrubFrame);
 }, { passive: true });
 tabsEl.addEventListener("touchmove", (ev) => {
-  if (!scrub) return; const x = ev.touches[0].clientX;
-  if (!scrub.moved && Math.abs(x - scrub.x) < 6) return;
+  if (!scrub) return; const x = ev.touches[0].clientX, now = performance.now();
+  if (!scrub.moved && Math.abs(x - scrub.x0) < 4) return;
   ev.preventDefault();
-  if (!scrub.moved) { scrub.moved = true; tabsEl.classList.add("scrub"); tabsEl.classList.remove("none"); }
-  const cx = Math.max(scrub.min - 10, Math.min(scrub.max + 10, x)), off = (cx - scrub.min) / scrub.sc;
-  indEl.style.transform = `translateX(${off}px) scale(1.12, 1.08)`;
-  const k = tabAt(cx); if (k !== scrub.k) { scrub.k = k; haptic(); tabsEl.querySelectorAll("a").forEach((a, i) => a.classList.toggle("hot", i === k)); }
+  if (!scrub.moved) { // first glide the pill to your finger, then hand it over 1:1
+    scrub.moved = true; tabsEl.classList.add("scrub", "glide"); tabsEl.classList.remove("none");
+    setTimeout(() => tabsEl.classList.remove("glide"), 170);
+  }
+  const dt = Math.max(1, now - scrub.t); scrub.v = scrub.v * 0.5 + ((x - scrub.x) / dt) * 0.5; scrub.x = x; scrub.t = now;
 }, { passive: false });
 const endScrub = () => {
-  if (!scrub) return; const { moved, k } = scrub; scrub = null;
-  tabsEl.classList.remove("scrub"); indEl.style.transform = ""; tabsEl.querySelectorAll("a.hot").forEach((a) => a.classList.remove("hot"));
-  if (!moved) return;
+  if (!scrub) return; const { moved, k, col, raf } = scrub; scrub = null; cancelAnimationFrame(raf);
+  tabsEl.classList.remove("press", "scrub", "glide"); tabsEl.querySelectorAll("a.hot").forEach((a) => a.classList.remove("hot"));
+  if (!moved) { indEl.style.transform = ""; return; }
+  // spring from where your finger left it into the chosen tab
+  indEl.style.transform = `translateX(${k * col}px)`;
+  setTimeout(() => (indEl.style.transform = ""), 650);
   scrubbed = true; setTimeout(() => (scrubbed = false), 400);
   if (TABS[k] !== view) location.hash = TABS[k];
 };
@@ -1098,6 +1191,9 @@ addEventListener("scroll", () => {
 // launch: the one orchestrated entrance
 route();
 // reveal once the bundled font is ready (capped at 600 ms), so text doesn't change font mid-entrance
-Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 600))]).then(() => requestAnimationFrame(() => {
-  document.body.classList.remove("boot"); document.body.classList.add("enter"); setTimeout(() => document.body.classList.remove("enter"), 1200);
+// The sequence: the readiness field blooms, the week settles in, the headline is stamped up word by word,
+// the lifts follow one by one, then everything else and the tab bar docks. About 1.6 s, all ease-out.
+Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 500))]).then(() => requestAnimationFrame(() => {
+  document.body.classList.add("enter"); document.body.classList.remove("boot");
+  setTimeout(() => document.body.classList.remove("enter"), 2600);
 }));

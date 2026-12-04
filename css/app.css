@@ -319,9 +319,6 @@ body.focus .tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer
 @media (max-width: 350px) { .tabs { grid-template-columns: repeat(4, 66px); } .tabs .ind { width: 66px; } }
 
 /* entrance: one orchestrated moment on launch */
-body.boot #app > * { opacity: 0; transform: translateY(14px); }
-body.enter #app > * { animation: enter .7s var(--ease) both; }
-body.enter #app > *:nth-child(2) { animation-delay: .06s; } body.enter #app > *:nth-child(3) { animation-delay: .12s; } body.enter #app > *:nth-child(4) { animation-delay: .18s; } body.enter #app > *:nth-child(n+5) { animation-delay: .24s; }
 @keyframes enter { from { opacity: 0; transform: translateY(14px); } }
 /* page changes: only the content moves; the tab bar and background stay put */
 #app.in-up { animation: in-up .32s var(--ease) both; }
@@ -342,7 +339,7 @@ body.enter #app > *:nth-child(2) { animation-delay: .06s; } body.enter #app > *:
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  body.boot #app > *, body.boot .aura { opacity: 1; transform: none; }
+  body.boot #app, body.boot .tabs, body.boot .aura { opacity: 1; transform: none; }
 }
 .note p b { display: inline; color: var(--chalk); font-weight: 650; }
 
@@ -449,11 +446,14 @@ button, .tabs, .chip, .btn, .tick { -webkit-user-select: none; user-select: none
 .installcue .t { font-weight: 650; } .installcue .s { font-size: 14px; color: var(--fog); }
 .installcue svg { width: 22px; height: 22px; flex: none; }
 /* scrubbing the tab bar: the pill lifts and follows your finger, the tab under it lights up */
-.tabs.scrub .ind { transition: transform .12s linear; background: rgba(255, 255, 255, .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 8px 24px -8px rgba(0, 0, 0, .6); }
+.tabs .ind { transition: transform .6s cubic-bezier(.3, 1.45, .5, 1), opacity .2s, background-color .25s, box-shadow .25s; }
+.tabs.press .ind { transform: translateX(calc(var(--i, 0) * 100%)) scale(1.06); background: rgba(255, 255, 255, .18); }
+.tabs.scrub .ind { transition: background-color .25s, box-shadow .25s; background: rgba(255, 255, 255, .22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 28px -8px rgba(0, 0, 0, .65); }
+.tabs.glide .ind { transition: transform .17s var(--out); }
 .tabs.scrub a { color: var(--fog); }
 .tabs.scrub a.hot { color: var(--chalk); }
 .tabs.scrub a.hot svg { transform: scale(1.12); }
-.tabs.scrub { transform: scale(1.03); }
+.tabs.scrub { transform: scale(1.03); transition: transform .35s var(--spring); }
 
 /* ── polish ─────────────────────────────────────────── */
 /* everything you can press answers back */
@@ -476,3 +476,102 @@ body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
 #app.still .meter i, #app.still .loadbars i, #app.still .track .fill, #app.still .bodymap .mu, #app.still .fig .line,
 #app.still .set.done:not(.pop) .tick path, #app.still .check .box path { animation: none !important; }
 #app.still .fig .line { stroke-dashoffset: 0; }
+
+/* ── v6.6 Today: the rack, the stamp, the vitals ───────── */
+:root { --out: cubic-bezier(.16, 1, .3, 1); }
+/* week strip: Monday to Sunday like plates on a rack */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin: 6px 0 22px; }
+.wd { display: grid; justify-items: center; gap: 4px; padding: 6px 0 8px; border-radius: 16px; min-height: 64px; color: var(--fog); transition: background-color .2s var(--ease), transform .25s var(--spring); }
+.wd:active { transform: scale(.92); background: rgba(255, 255, 255, .06); }
+.wd .l { font-size: 12px; font-weight: 600; }
+.wd .n { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; color: var(--chalk); }
+.wd.past .n { color: var(--fog); }
+.wd.today .l { color: var(--chalk); }
+.wd.today .n { background: var(--chalk); color: var(--slate); box-shadow: 0 6px 20px -6px rgba(245, 243, 238, .6); }
+.wd i { height: 4px; width: 4px; border-radius: 2px; background: transparent; }
+.wd.lift i { width: 16px; background: rgba(245, 243, 238, .55); }
+.wd.lift.past i { background: rgba(245, 243, 238, .2); }
+.wd.done i { width: 16px; background: var(--fresh); box-shadow: 0 0 8px rgba(61, 219, 180, .6); }
+.wd.routine i { background: rgba(245, 243, 238, .35); }
+
+/* the headline: each word sits in a mask so it can be stamped up into place */
+.hero .mast { font-size: 60px; line-height: .92; margin: 6px 0 14px; }
+.mast .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 .02em .12em; margin-bottom: -.12em; }
+.mast .w > span { display: inline-block; }
+@media (max-width: 370px) { .hero .mast { font-size: 50px; } }
+
+/* lifts with today's weights */
+.lifts li { grid-template-columns: minmax(0, 1fr) auto 62px; gap: 12px; align-items: baseline; }
+.lifts .nm { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lifts .wt { font-size: 16px; color: var(--chalk); }
+.lifts .wt small { font-size: 11px; color: var(--fog); font-weight: 600; margin-left: 2px; font-stretch: 100%; }
+.lifts .sc { font-size: 14px; color: var(--fog); text-align: right; }
+
+/* vitals: one glass strip, four taps */
+.vitals { display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; margin-top: 18px; border-radius: 28px; padding: 6px; }
+.vitals button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 84px; border-radius: 22px; padding: 6px 2px; transition: background-color .2s var(--ease), transform .25s var(--spring); }
+.vitals button:active { background: rgba(255, 255, 255, .08); transform: scale(.95); }
+.vitals button + button { position: relative; }
+.vitals button + button::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: var(--rule); }
+.vitals .v { font-size: 21px; line-height: 1; }
+.vitals .v small { font-size: 11px; color: var(--fog); font-weight: 600; font-stretch: 100%; }
+.vitals .k { font-size: 12px; color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vitals .ring { position: relative; width: 48px; height: 48px; display: grid; place-items: center; }
+.vitals .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.vitals .ring circle { fill: none; stroke: rgba(255, 255, 255, .12); stroke-width: 3.5; }
+.vitals .ring .arc { stroke-linecap: round; stroke-dashoffset: var(--off); animation: ringin 1.2s var(--out) both .2s; }
+.vitals .ring b { font-size: 17px; }
+@keyframes ringin { from { stroke-dashoffset: 119.4; } }
+#app.still .vitals .ring .arc { animation: none; }
+.coachline { margin-top: 22px; }
+
+/* ── launch: slow down and let it arrive ───────────── */
+body.boot #app, body.boot .tabs { opacity: 0; }
+body.enter .aura { animation: bloom 1.8s var(--out) both; }
+body.enter #app > * { animation: arrive 1s var(--out) both; animation-delay: .75s; }
+body.enter #app > .top { animation-delay: .1s; }
+body.enter #app > .installcue, body.enter #app > .seg { animation-delay: .2s; }
+body.enter #app > .week, body.enter #app > .hero { animation: none; }
+body.enter .week .wd { animation: arrive .9s var(--out) both; animation-delay: calc(.18s + var(--k) * 45ms); }
+body.enter .hero > :not(.mast):not(.lifts) { animation: arrive 1s var(--out) both .62s; }
+body.enter .hero .kick { animation-delay: .3s; }
+body.enter .mast .w > span { animation: stamp 1.05s var(--out) both; animation-delay: calc(.36s + var(--k) * 90ms); }
+body.enter .lifts li { animation: arrive .9s var(--out) both; animation-delay: calc(.7s + var(--k) * 55ms); }
+body.enter #app > .vitals { animation-delay: .9s; }
+body.enter #app > .coachline { animation-delay: 1s; }
+body.enter #app > :nth-child(n+7) { animation-delay: 1.08s; }
+body.enter .tabs { animation: dock 1.1s var(--spring) both .55s; }
+@keyframes bloom { from { opacity: 0; transform: scale(1.14); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+@keyframes stamp { from { transform: translateY(108%); } }
+@keyframes dock { from { opacity: 0; transform: translateY(40px) scale(.92); } }
+@media (prefers-reduced-motion: reduce) { body.boot #app, body.boot .tabs { opacity: 1; } }
+
+/* ── v6.6 Settings ─────────────────────────────────── */
+.ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .08); color: var(--chalk); }
+.ico svg { width: 17px; height: 17px; }
+.t-gold { background: rgba(242, 181, 68, .16); color: #f6c766; }
+.t-iron { background: rgba(107, 127, 215, .2); color: #a9b6ff; }
+.t-fresh { background: rgba(61, 219, 180, .15); color: #6ee6c8; }
+.t-sky { background: rgba(110, 170, 255, .16); color: #9cc6ff; }
+.t-lilac { background: rgba(201, 184, 255, .16); color: #d9ccff; }
+.t-coral { background: rgba(255, 140, 110, .16); color: #ffad94; }
+.t-fog { background: rgba(255, 255, 255, .08); color: var(--fog); }
+.t-red { background: rgba(242, 85, 107, .15); color: var(--drained); }
+.fld > .ico + .grow, .r > .ico + .grow { margin-left: 0; }
+.fld { gap: 14px; }
+.r.indent { padding-left: 48px; }
+.fld .grow + input, .fld .grow + .unit, .fld .grow + .switch { flex: none; }
+.unit { display: inline-flex; align-items: center; gap: 6px; }
+.unit input[type=number] { width: 76px; }
+.status { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 4px 6px; }
+.status .st { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--fog); }
+.status .dot { width: 8px; height: 8px; }
+.about { display: flex; gap: 14px; align-items: flex-start; padding: 4px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 14px 4px; }
+.about textarea { background: transparent; border: 0; border-radius: 0; padding: 4px 0; min-height: 96px; resize: none; }
+.about textarea:focus { outline: none; }
+.foot { font-size: 12.5px; color: var(--dim); margin: 8px 6px 0; }
+.lifts li { grid-template-columns: minmax(0, 1fr) auto minmax(56px, auto); }
+.lifts .sc { white-space: nowrap; }
+body[data-view=settings] .r .t, body[data-view=settings] .fld > .grow { font-weight: 560; }
+body[data-view=settings] .r .s { font-size: 14px; }
