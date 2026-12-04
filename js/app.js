@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.3.0";
+const VERSION = "6.4.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -64,9 +64,21 @@ function route() {
   navDir = "";
 }
 const VIEWS = {}, after = {};
-function render() {
+// still = a background refresh (sync, Watch data, coming back to the app): swap the content in place,
+// without replaying count-ups, growing bars or chart traces, so it doesn't look like the app reloaded.
+let lastSig = "";
+const sig = () => { const D = get(); return JSON.stringify([view, arg, iso(), D.sessions.length, D.sessions.at(-1)?.id, D.health, D.schedule, D.notes, D.seenNotes, D.checkins.length, D.loads.length, (D.weights || []).length, D.settings.games, !!D.planOverride, !!D.active]); };
+function render(still = false) {
   const r = B.readiness(); setField(r ? BAND[r.key] : "none");
-  app.innerHTML = (VIEWS[view] || VIEWS.today)(); after[view]?.(); countUp(app);
+  app.classList.toggle("still", still);
+  app.innerHTML = (VIEWS[view] || VIEWS.today)(); after[view]?.(); if (!still) countUp(app);
+  lastSig = sig();
+}
+function softRefresh() {
+  if (["workout", "edit"].includes(view) || $("#scrim") || G || scrub) return;
+  if (document.activeElement?.matches?.("input, textarea, select")) return;
+  if (sig() === lastSig) return;
+  keepScroll(() => render(true));
 }
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // No View Transitions here: they snapshot the whole screen, tab bar included, which made it flash between tabs.
@@ -118,7 +130,7 @@ VIEWS.today = () => {
 
   const logged = get().loads.filter((l) => l.date === date), evs = eventsOn(date);
   const evRows = evs.length ? evs.map((ev) => { const lg = logged.find((l) => l.ev === ev.id); return `<button class="r" data-act="load-log" data-ev="${esc(ev.id)}"><span class="pip ${lg ? "on" : ev.kind === "game" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(ev.title || (ev.kind === "game" ? "Game" : "Practice"))}</span><br><span class="s">${esc(timeOf(ev.start))}${ev.end ? ` to ${esc(timeOf(ev.end))}` : ""}${lg ? `. Logged at ${lg.rpe}/10 effort` : ". Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")
-    : `<button class="r" data-act="load-log"><span class="pip ${logged.length ? "on" : ""}"></span><span class="grow"><span class="t">${esc(day.night || "Nothing scheduled")}</span><br><span class="s">${logged.length ? logged.map((l) => `Logged ${l.min} min at ${l.rpe}/10 effort`).join(", ") : "Log it afterwards so recovery counts it"}</span></span><span class="chev">${I.chev}</span></button>`;
+    : `<button class="r" data-act="load-log"><span class="pip ${logged.length ? "on" : ""}"></span><span class="grow"><span class="t">${esc(day.night || (logged.length ? "Other training" : "Log a practice or game"))}</span><br><span class="s">${logged.length ? logged.map((l) => `Logged ${l.min} min at ${l.rpe}/10 effort`).join(", ") : day.night ? "Log it afterwards so recovery counts it" : "Anything outside the gym counts toward recovery"}</span></span><span class="chev">${I.chev}</span></button>`;
   x += `<div class="sec">${evs.length ? "On your calendar today" : "Tonight"}</div><div class="list">${evRows}</div>
     <div class="sec">Routines</div><div class="list">${day.am ? routineRow(day.am, date, "Morning") : ""}${routineRow("nightly", date, "Before bed")}</div>`;
   const rc = B.recap(date);
@@ -641,7 +653,7 @@ async function disablePush() {
 }
 function syncLabel() { const st = Sync.status; return st.state === "syncing" ? "Syncing…" : st.state === "error" ? `Didn't sync: ${st.error}` : st.at ? `Synced ${new Date(st.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "On"; }
 function keySheet() {
-  sheet(`<h2 style="font-size:26px">Use Rep on another device</h2><p class="fog sm" style="margin:6px 0 12px">On the other device, open Rep → Settings → I already use Rep on another device, then paste this key. Keep it private: it's the only thing that unlocks your data.</p>
+  sheet(`<h2 style="font-size:26px">Use Rep on another device</h2><p class="fog sm" style="margin:6px 0 12px">On the other device, open Rep, go to Settings, tap I already use Rep on another device, and paste this key. Keep it private: it's the only thing that unlocks your data.</p>
     <div class="pad" style="word-break:break-all;font:13px/1.5 ui-monospace,Menlo,monospace">${esc(get().settings.syncKey)}</div>
     <div class="stack"><button class="btn chalk block" data-act="copy" data-v="${esc(get().settings.syncKey)}">Copy key</button><button class="btn ghost block" data-act="close">Done</button></div>`);
 }
@@ -665,20 +677,20 @@ async function exportData() {
 VIEWS.watch = () => {
   const k = get().settings.syncKey || "", url = `${Sync.SUPABASE_URL}/rest/v1/rpc/health_upsert`;
   const copyRow = (label, val) => `<div class="fld" style="display:block"><div class="xs fog">${label}</div><div class="row" style="margin-top:4px"><code class="grow" style="font:12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all">${esc(val)}</code><button class="chip" style="min-height:36px" data-act="copy" data-v="${esc(val)}">Copy</button></div></div>`;
-  const step = (n, t, d) => `<div class="note"><div><b>${n}. ${t}</b><p>${d}</p></div></div>`;
+  const step = (n, t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch auto-sync</h1>
     <p class="fog" style="margin:0 4px 14px">An iPhone Shortcuts automation reads last night's sleep, HRV and resting heart rate from Apple Health every morning and sends them to your database. It runs by itself with no taps, and Rep picks it up the next time you open it.</p>
-    ${k ? "" : `<div style="margin-bottom:12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "Settings → Cloud sync → Turn on cloud sync. Then come back here." })}</div>`}
+    ${k ? "" : `<div style="margin-bottom:12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
     <div class="sec">You'll paste these into the shortcut</div><div class="list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
-    <div class="sec">Build the shortcut</div><div class="list">
-      ${step(1, "Open Shortcuts → Automation → New Automation", "Choose <b>Time of Day</b>, set 8:00 AM, <b>Daily</b>, and pick <b>Run Immediately</b> (turn off Notify When Run). Then tap <b>New Blank Automation</b>.")}
+    <div class="sec">Build the shortcut</div><ol class="steps">
+      ${step(1, "Open Shortcuts, then Automation, then New Automation", "Choose <b>Time of Day</b>, set 8:00 AM, <b>Daily</b>, and pick <b>Run Immediately</b> (turn off Notify When Run). Then tap <b>New Blank Automation</b>.")}
       ${step(2, "Sleep", "Add <b>Find Health Samples</b>: type <b>Sleep Analysis</b>, Start Date is in the last <b>1 day</b>, and Value is not <b>In Bed</b> or <b>Awake</b>. Add <b>Get Details of Health Samples → Duration</b>, then <b>Calculate Statistics → Sum</b>.")}
       ${step(3, "HRV", "Add <b>Find Health Samples</b>: type <b>Heart Rate Variability</b>, Start Date in the last <b>1 day</b>. Then <b>Calculate Statistics → Average</b>.")}
       ${step(4, "Resting heart rate", "Add <b>Find Health Samples</b>: type <b>Resting Heart Rate</b>, sort by Start Date, Latest First, limit <b>1</b>.")}
       ${step(5, "Optional: food from Mist", "Turn on Apple Health in Mist's settings first. Add <b>Find Health Samples</b> for <b>Dietary Energy</b> and for <b>Protein</b> from yesterday, each with <b>Calculate Statistics → Sum</b>.")}
       ${step(6, "Build the message", "Add a <b>Dictionary</b> with: <b>p_key</b> = your sync key, and <b>p_rows</b> = a dictionary with <b>sleep</b>, <b>hrv</b>, <b>rhr</b> (and <b>kcal</b>, <b>protein</b>) set to the results above. Tap each value and pick the matching result.")}
       ${step(7, "Send it", "Add <b>Get Contents of URL</b>: paste the URL, Method <b>POST</b>, add the header <b>apikey</b> with the key above, Request Body <b>JSON</b> → choose the Dictionary.")}
-      ${step(8, "Test", "Tap the play button. If it shows a number like 1, it worked. Open Rep and your sleep and HRV appear on Today.")}</div>
+      ${step(8, "Test", "Tap the play button. If it shows a number like 1, it worked. Open Rep and your sleep and HRV appear on Today.")}</ol>
     <p class="xs dim" style="margin:10px 6px 0">Sleep can come through in hours, minutes or seconds. Rep figures out which. Your sync key is like a password, so don't share screenshots of it.</p>`;
 };
 
@@ -913,13 +925,12 @@ let lastDay = iso();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   wake(view === "workout"); if (rest.end && $("#rest").classList.contains("on")) restTick();
-  if (get().settings.healthUrl) B.pullHealth().then(() => view !== "workout" && keepScroll(render)).catch(() => {});
   if (iso() !== lastDay) { lastDay = iso(); if (view !== "workout") render(); }
+  if (get().settings.healthUrl) B.pullHealth().then(softRefresh).catch(() => {});
+  if (Sync.enabled()) Sync.syncNow().then(softRefresh);
 });
-if (get().settings.healthUrl) B.pullHealth().then(() => view !== "workout" && keepScroll(render)).catch(() => {});
-const refreshAfterSync = () => { if (!["workout", "edit"].includes(view) && !$("#scrim")) keepScroll(render); };
-if (Sync.enabled()) Sync.syncNow().then(refreshAfterSync);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.enabled()) Sync.syncNow().then(refreshAfterSync); });
+if (get().settings.healthUrl) B.pullHealth().then(softRefresh).catch(() => {});
+if (Sync.enabled()) Sync.syncNow().then(softRefresh);
 Sync.onSynced(() => { const el = $("#syncStat"); if (el) el.textContent = syncLabel(); });
 
 // summary for the Scriptable Home Screen widget: today plus the next 6 days, readiness and the week so far
@@ -1065,4 +1076,7 @@ addEventListener("scroll", () => {
 
 // launch: the one orchestrated entrance
 route();
-requestAnimationFrame(() => { document.body.classList.remove("boot"); document.body.classList.add("enter"); setTimeout(() => document.body.classList.remove("enter"), 1200); });
+// reveal once the bundled font is ready (capped at 600 ms), so text doesn't change font mid-entrance
+Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 600))]).then(() => requestAnimationFrame(() => {
+  document.body.classList.remove("boot"); document.body.classList.add("enter"); setTimeout(() => document.body.classList.remove("enter"), 1200);
+}));

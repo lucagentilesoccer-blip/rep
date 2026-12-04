@@ -28,6 +28,7 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - Type: Mona Sans. Numbers use `.plate` (font-stretch 125%, weight 800), like the numbers stamped on weight plates.
 - Gestures (bottom of app.js): slide along the tab bar to scrub tabs, swipe between tabs, swipe from the left edge to go back, drag sheets and the rest timer down to close, swipe a set right to tick or left to delete, hold + or − to repeat. Page changes animate `#app` only (`in-l`, `in-r`, `in-up`), never the tab bar. Don't bring back View Transitions on the root: they made the tab bar flash.
 - The tab bar centres without transforms (iOS repaint flicker) and only animates transform and opacity. Its sliding pill is `.ind`, positioned by `--i`.
+- Background refreshes (sync, Watch data, returning to the app) go through `softRefresh()`: it only re-renders when the data actually changed, and renders `still` (no count-ups, growing bars or chart traces). Never call a plain `render()` after a sync; that looked like the app reloading.
 - Motion: one entrance on launch. Everything else responds to what the user does (set tick, folding, PR sheen, sheets, rest ring). Respect `prefers-reduced-motion`.
 - No all-caps labels and no middle-dot meta strings. Use sentence case, tap targets of 44px or more, and inputs of 16px or more.
 

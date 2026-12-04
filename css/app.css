@@ -472,3 +472,7 @@ body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
 .rest .t { font-size: 28px; }
 .toast { opacity: 0; visibility: hidden; transition: transform .45s var(--spring), opacity .25s var(--ease), visibility 0s .45s; }
 .toast.on { opacity: 1; visibility: visible; transition: transform .45s var(--spring), opacity .2s var(--ease); }
+/* background refreshes swap content in place: no regrowing bars, retracing charts or redrawn ticks */
+#app.still .meter i, #app.still .loadbars i, #app.still .track .fill, #app.still .bodymap .mu, #app.still .fig .line,
+#app.still .set.done:not(.pop) .tick path, #app.still .check .box path { animation: none !important; }
+#app.still .fig .line { stroke-dashoffset: 0; }
