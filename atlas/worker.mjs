@@ -93,9 +93,11 @@ Action types (the user taps Apply before anything changes):
 - {"type":"log","label":"<short title>","date":"YYYY-MM-DD","title":"<session name>","entries":[{"ex":"<exercise name>","sets":[{"w":<lb or 0>,"r":<reps>}]}]}
 Use only equipment the user owns. Weights must be loadable with their plates and dumbbells.`;
 
+// claude runs lean: no MCP servers and only one harmless tool, so each reply costs as little of your plan as possible
 function runClaude(prompt) {
   return new Promise((resolve, reject) => {
-    const p = spawn(CFG.claude || "claude", ["-p", "--output-format", "json", ...(CFG.flags || [])], { cwd: HERE, shell: true, windowsHide: true });
+    const exe = CFG.claude || "claude", shell = !/\.exe$/i.test(exe);
+    const p = spawn(exe, ["-p", "--output-format", "json", "--strict-mcp-config", "--tools", "Read", "--system-prompt", RULES, ...(CFG.flags || [])], { cwd: HERE, shell, windowsHide: true });
     let out = "", err = "";
     const kill = setTimeout(() => { p.kill(); reject(new Error("claude timed out")); }, 180e3);
     p.stdout.on("data", (d) => (out += d)); p.stderr.on("data", (d) => (err += d));
@@ -111,7 +113,7 @@ const parseJSON = (t) => { const a = t.indexOf("{"), b = t.lastIndexOf("}"); if 
 
 async function answer(m, w) {
   const thread = (w.thread || []).filter((x) => x.body !== m.body).slice(-10).map((x) => `${x.role === "user" ? "User" : "Atlas"}: ${x.body}`).join("\n");
-  const prompt = `${RULES}\n\n${ACTIONS}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== RECENT CHAT ===\n${thread || "(new conversation)"}\n\n=== NEW MESSAGE ===\nUser: ${m.body}`;
+  const prompt = `${ACTIONS}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== RECENT CHAT ===\n${thread || "(new conversation)"}\n\n=== NEW MESSAGE ===\nUser: ${m.body}`;
   const raw = await runClaude(prompt), j = parseJSON(raw);
   const reply = j?.reply || raw.trim(), actions = Array.isArray(j?.actions) && j.actions.length ? j.actions : null;
   await rpc("atlas_reply", { p_token: CFG.token, p_reply_to: m.id, p_body: reply.slice(0, 4000), p_actions: actions });
@@ -127,7 +129,7 @@ async function insights(w, kind) {
 - "body": recovery, soreness and sleep
 - "progress": strength trends, consistency, what's working or stalling`;
   const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "..."}`;
-  const j = parseJSON(await runClaude(`${RULES}\n\n${fmt}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== TASK ===\n${ask}`));
+  const j = parseJSON(await runClaude(`${fmt}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== TASK ===\n${ask}`));
   if (!j) throw new Error("insights: no JSON");
   for (const [topic, body] of Object.entries(j)) if (typeof body === "string" && body.trim()) await rpc("atlas_note", { p_token: CFG.token, p_topic: topic, p_body: body.trim().slice(0, 1200) });
   log("wrote", kind, Object.keys(j).join(","));
