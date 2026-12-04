@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.1.0";
+const VERSION = "6.2.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -54,7 +54,7 @@ function route() {
     navDir = a >= 0 && b >= 0 ? (b > a ? "next" : "prev") : FOCUS.includes(view) && !FOCUS.includes(was) ? "next" : !FOCUS.includes(view) && FOCUS.includes(was) ? "prev" : "";
   }
   document.body.classList.toggle("focus", FOCUS.includes(view));
-  document.body.classList.remove("tuck");
+  document.body.classList.remove("tuck"); document.body.dataset.view = view;
   const ti = TABS.indexOf(view), tabs = $("#tabs");
   tabs.classList.toggle("none", ti < 0); if (ti >= 0) tabs.style.setProperty("--i", ti);
   tabs.querySelectorAll("a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === view ? "page" : "false"));
@@ -247,7 +247,8 @@ function exHTML(e, i, active) {
     <div class="fold"><div>${e.note ? `<div class="cue">${esc(e.note)}</div>` : ""}${target}
     ${wu.length ? `<div class="warm" aria-label="Warm-up sets">${wu.map((w) => `<span>${w.w}×${w.r}</span>`).join("")}</div>` : ""}
     <div class="sets">${rows}</div>
-    <div class="ex-foot"><button data-act="set-add" data-i="${i}">Add set</button>${e.sets.length > 1 ? `<button data-act="set-del" data-i="${i}">Remove set</button>` : ""}${e.bar ? `<button data-act="plates" data-v="${tw || get().settings.bar}">Plates</button>` : ""}${e.alts?.length ? `<button data-act="swap" data-i="${i}">Swap exercise</button>` : ""}</div></div></div></section>`;
+    ${active && !get().settings.swipeHint && !e.sets.some((q) => q.done) ? `<p class="hint">Swipe a set right to tick it, or left to remove it.</p>` : ""}
+    <div class="ex-foot"><button data-act="set-add" data-i="${i}">Add set</button>${e.bar ? `<button data-act="plates" data-v="${tw || get().settings.bar}">Plates</button>` : ""}${e.alts?.length ? `<button data-act="swap" data-i="${i}">Swap exercise</button>` : ""}</div></div></div></section>`;
 }
 let clockT;
 after.coach = () => { const D = get(), ids = (D.notes || []).map((n) => n.id).filter((id) => !(D.seenNotes || []).includes(id)); if (ids.length) { D.seenNotes = [...(D.seenNotes || []), ...ids].slice(-50); save(true); ids.forEach((id) => Sync.noteSeen(id)); } };
@@ -276,7 +277,7 @@ function tick(el) {
   if (s.done && a.ex[i - 1]?.ss && !all) { startRest(e.rest || 90, `Next round: ${a.ex[i - 1].name}`); setTimeout(() => $(`#ex${i - 1} .set[data-j="${j + 1}"]`)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" }), 250); return; }
   if (s.done) {
     const lastSet = i === a.ex.length - 1 && all;
-    if (e.rest && !lastSet) startRest(e.rest, all ? `Next: ${a.ex[i + 1]?.name || "done"}` : `${e.name}, set ${j + 2}`);
+    if (e.rest && !lastSet) startRest(e.rest, all ? `Next: ${a.ex[i + 1]?.name || "done"}` : `Set ${j + 2} of ${e.sets.length} next`);
     if (all) setTimeout(() => { keepScroll(render); setTimeout(() => $(`#ex${i + 1}`)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" }), 450); }, 500);
   } else { stopRest(); if (card.classList.contains("complete")) keepScroll(render); }
 }
@@ -942,9 +943,9 @@ function gestureEnd(cancel) {
     const sl = el.parentElement, i = +sl.dataset.i, j = +sl.dataset.j, e = get().active.ex[i];
     const reset = () => { settle(); ["--w", "--w2"].forEach((k) => sl.style.setProperty(k, "0px")); ["--k", "--k2"].forEach((k) => sl.style.setProperty(k, 0)); };
     if (!cancel && dx < -96 && e.sets.length > 1) {
-      el.style.transition = "transform .3s var(--ease)"; el.style.transform = "translateX(-110%)"; sl.classList.add("gone"); haptic();
+      el.style.transition = "transform .3s var(--ease)"; el.style.transform = "translateX(-110%)"; sl.classList.add("gone"); haptic(); get().settings.swipeHint = true;
       setTimeout(() => { e.sets.splice(j, 1); save(); keepScroll(render); }, calm() ? 0 : 320);
-    } else if (!cancel && dx > 80) { reset(); tick(sl.querySelector("[data-act=tick]")); }
+    } else if (!cancel && dx > 80) { reset(); get().settings.swipeHint = true; tick(sl.querySelector("[data-act=tick]")); }
     else { if (!cancel && dx < -96) toast("Every exercise needs at least one set"); reset(); }
     return;
   }
@@ -971,9 +972,37 @@ document.addEventListener("pointerdown", (ev) => {
 });
 ["pointerup", "pointercancel", "touchmove", "scroll"].forEach((t) => addEventListener(t, () => G == null && stopHold(), { passive: true }));
 
-// tab bar: tap the current tab to jump to the top
-$("#tabs").addEventListener("click", (ev) => {
+// tab bar: slide your finger along it to scrub between tabs (the pill follows and lifts), tap the current tab to jump to the top
+const tabsEl = $("#tabs"), indEl = tabsEl.querySelector(".ind");
+let scrub = null, scrubbed = false;
+const tabAt = (x) => { const as = [...tabsEl.querySelectorAll("a")]; let k = 0, best = 1e9; as.forEach((a, i) => { const r = a.getBoundingClientRect(), d = Math.abs(x - (r.left + r.width / 2)); if (d < best) { best = d; k = i; } }); return k; };
+tabsEl.addEventListener("touchstart", (ev) => {
+  const t = ev.touches[0], as = tabsEl.querySelectorAll("a"), r0 = as[0].getBoundingClientRect(), r3 = as[as.length - 1].getBoundingClientRect();
+  const sc = r0.width / as[0].offsetWidth; // the bar is scaled down when tucked
+  scrub = { x: t.clientX, moved: false, k: tabAt(t.clientX), min: r0.left + r0.width / 2, max: r3.left + r3.width / 2, w: r0.width, sc };
+  document.body.classList.remove("tuck");
+}, { passive: true });
+tabsEl.addEventListener("touchmove", (ev) => {
+  if (!scrub) return; const x = ev.touches[0].clientX;
+  if (!scrub.moved && Math.abs(x - scrub.x) < 6) return;
+  ev.preventDefault();
+  if (!scrub.moved) { scrub.moved = true; tabsEl.classList.add("scrub"); tabsEl.classList.remove("none"); }
+  const cx = Math.max(scrub.min - 10, Math.min(scrub.max + 10, x)), off = (cx - scrub.min) / scrub.sc;
+  indEl.style.transform = `translateX(${off}px) scale(1.12, 1.08)`;
+  const k = tabAt(cx); if (k !== scrub.k) { scrub.k = k; haptic(); tabsEl.querySelectorAll("a").forEach((a, i) => a.classList.toggle("hot", i === k)); }
+}, { passive: false });
+const endScrub = () => {
+  if (!scrub) return; const { moved, k } = scrub; scrub = null;
+  tabsEl.classList.remove("scrub"); indEl.style.transform = ""; tabsEl.querySelectorAll("a.hot").forEach((a) => a.classList.remove("hot"));
+  if (!moved) return;
+  scrubbed = true; setTimeout(() => (scrubbed = false), 400);
+  if (TABS[k] !== view) location.hash = TABS[k];
+};
+tabsEl.addEventListener("touchend", endScrub);
+tabsEl.addEventListener("touchcancel", endScrub);
+tabsEl.addEventListener("click", (ev) => {
   const a = ev.target.closest("a"); if (!a) return;
+  if (scrubbed) { ev.preventDefault(); return; }
   if (a.dataset.tab === view) { ev.preventDefault(); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }
   haptic();
 });
