@@ -25,8 +25,12 @@ async function rpc(fn, args) {
 function outgoing() {
   const D = get(), { syncKey, ...settings } = D.settings;
   const todayLift = D.digest || null;
-  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, v: 1 };
+  let widget = null; try { widget = widgetSource?.() || null; } catch {}
+  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, widget, v: 1 };
 }
+// the Home Screen widget reads a small summary the app keeps fresh (set from app.js, which knows the training logic)
+let widgetSource = null;
+export const setWidgetSource = (fn) => (widgetSource = fn);
 
 // union merges so two devices never lose a workout
 const byKey = (a = [], b = [], k) => { const m = new Map(); for (const x of [...a, ...b]) m.set(k(x), { ...m.get(k(x)), ...x }); return [...m.values()]; };

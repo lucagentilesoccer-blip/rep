@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "6.2.0";
+const VERSION = "6.3.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,7 +39,7 @@ function setField(key) { const [a, b, c, s] = FIELD[key] || FIELD.none, r = docu
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
-const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install"];
+const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget"];
 const TABS = ["today", "body", "progress", "coach"];
 let navDir = "";
 function route() {
@@ -597,7 +597,7 @@ VIEWS.settings = () => {
     <div class="sec">Training cycle</div><div class="list"><div class="fld"><span>Week 1 started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date"></div><button class="r" data-act="cycle-now"><span class="grow t">Start a new cycle this week</span><span class="chev">${I.chev}</span></button></div>
     <div class="sec">Reminders</div>${remindersBlock()}
     <div class="sec">During workouts</div><div class="list">${sw("sound", "Rest timer sound")}${sw("wake", "Keep screen awake")}</div>
-    <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="list"><div class="fld"><span>Status</span><span class="fog sm" id="syncStat">${syncLabel()}</span></div><button class="r" data-act="sync-now"><span class="grow t">Sync now</span><span class="chev">${I.chev}</span></button><a class="r" href="#watch"><span class="grow t">Apple Watch auto-sync</span><span class="s">Setup guide</span><span class="chev">${I.chev}</span></a><button class="r" data-act="sync-key"><span class="grow t">Use Rep on another device</span><span class="chev">${I.chev}</span></button></div>
+    <div class="sec">Cloud sync</div>${Sync.enabled() ? `<div class="list"><div class="fld"><span>Status</span><span class="fog sm" id="syncStat">${syncLabel()}</span></div><button class="r" data-act="sync-now"><span class="grow t">Sync now</span><span class="chev">${I.chev}</span></button><a class="r" href="#widget"><span class="grow t">Home Screen widget</span><span class="s">Scriptable</span><span class="chev">${I.chev}</span></a><a class="r" href="#watch"><span class="grow t">Apple Watch auto-sync</span><span class="s">Setup guide</span><span class="chev">${I.chev}</span></a><button class="r" data-act="sync-key"><span class="grow t">Use Rep on another device</span><span class="chev">${I.chev}</span></button></div>
       <p class="xs dim" style="margin:6px 6px 0">Workouts, check-ins and settings sync to your own Supabase database. Photos never leave this phone.</p>`
     : `<div class="list"><button class="r" data-act="sync-on"><span class="grow"><span class="t">Turn on cloud sync</span><br><span class="s">Backs up your training, enables Apple Watch auto-sync, and lets Claude and Claude Duet see your workouts</span></span><span class="chev">${I.chev}</span></button><button class="r" data-act="sync-join"><span class="grow t">I already use Rep on another device</span><span class="chev">${I.chev}</span></button></div>`}
     <div class="sec">Plan</div><div class="list"><a class="r" href="#install"><span class="grow t">Install on iPhone</span><span class="s">${standalone() ? "Installed" : "How to"}</span><span class="chev">${I.chev}</span></a><a class="r" href="#builder"><span class="grow t">Workouts and week</span><span class="s">${edited ? "Customized" : "Default"}</span><span class="chev">${I.chev}</span></a></div>
@@ -681,6 +681,38 @@ VIEWS.watch = () => {
       ${step(8, "Test", "Tap the play button. If it shows a number like 1, it worked. Open Rep and your sleep and HRV appear on Today.")}</div>
     <p class="xs dim" style="margin:10px 6px 0">Sleep can come through in hours, minutes or seconds. Rep figures out which. Your sync key is like a password, so don't share screenshots of it.</p>`;
 };
+
+// ── HOME SCREEN WIDGET (Scriptable) ──────────────────
+let widgetSrc = null;
+const widgetScript = () => widgetSrc && widgetSrc.replace('const KEY = "";', `const KEY = "${get().settings.syncKey || ""}";`);
+VIEWS.widget = () => {
+  const on = Sync.enabled(), step = (t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 3 minutes</div><h1 style="margin:0 4px 8px">Home Screen widget</h1>
+    <p class="fog" style="margin:0 4px 18px">Today's workout, readiness, sleep and HRV, and your week at a glance, on your Home Screen or Lock Screen. It runs in Scriptable, a free app, and reads from your cloud sync.</p>
+    ${on ? "" : `<div style="margin-bottom:14px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "The widget reads your training from your own database. Settings, then Turn on cloud sync." })}</div>`}
+    <ol class="steps">
+      ${step("Get Scriptable", `Download <b>Scriptable</b> from the App Store. It's free. <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener" style="color:var(--chalk);text-decoration:underline">Open in the App Store</a>`)}
+      ${step("Copy the script", "Tap <b>Copy widget script</b> below. Your sync key is already inside it, so treat it like a password and don't post it anywhere.")}
+      ${step("Paste it into Scriptable", "Open Scriptable, tap <b>+</b>, and paste. Tap the title at the top and rename it <b>Rep</b>. Tap the play button once to see a preview, then tap <b>Done</b>.")}
+      ${step("Add it to your Home Screen", "Press and hold an empty spot on your Home Screen, tap <b>Edit</b>, then <b>Add Widget</b>. Search for <b>Scriptable</b>, pick the small or medium size and tap <b>Add Widget</b>.")}
+      ${step("Point it at Rep", "Press and hold the new widget, tap <b>Edit Widget</b>, and set <b>Script</b> to <b>Rep</b>.")}
+      ${step("Optional: Lock Screen", "Press and hold your Lock Screen, tap <b>Customize</b>, then <b>Lock Screen</b>. Tap the widget row, choose <b>Scriptable</b>, add the circle or the rectangle, tap it and set <b>Script</b> to <b>Rep</b>.")}
+    </ol>
+    <p class="xs dim" style="margin:12px 6px 0">The widget refreshes about every 30 minutes. Your workout plan updates whenever you open Rep, and sleep and HRV update when your Watch shortcut runs. Tapping the widget opens Scriptable, because iPhone doesn't let widgets open Home Screen web apps.</p>
+    <div class="stack"><button class="btn chalk block" data-act="widget-copy" ${on ? "" : "disabled"}>Copy widget script</button></div>`;
+};
+after.widget = () => { if (!widgetSrc) fetch("widget/rep-widget.js").then((r) => r.text()).then((t) => (widgetSrc = t)).catch(() => {}); };
+function copyWidget() {
+  if (!Sync.enabled()) return toast("Turn on cloud sync first");
+  const done = () => { haptic(); toast("Copied. Now paste it into Scriptable."); };
+  const fail = () => toast("Couldn't copy. Try again in a moment.");
+  if (widgetSrc) return navigator.clipboard.writeText(widgetScript()).then(done, fail);
+  // not loaded yet: hand Safari a promise so the copy still counts as part of your tap
+  try {
+    const blob = fetch("widget/rep-widget.js").then((r) => r.text()).then((t) => { widgetSrc = t; return new Blob([widgetScript()], { type: "text/plain" }); });
+    navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).then(done, fail);
+  } catch { fail(); }
+}
 
 // ── INSTALL ON IPHONE ────────────────────────────────
 VIEWS.install = () => {
@@ -843,6 +875,7 @@ document.addEventListener("click", (ev) => {
     case "sync-join": joinSheet(); break;
     case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect: ${Sync.status.error}`); }); break; }
     case "push-on": enablePush(); break;
+    case "widget-copy": copyWidget(); break;
     case "install-done": D.settings.installSeen = true; save(); navDir = "prev"; location.hash = "today"; break;
     case "push-off": disablePush(); break;
     case "push-test": D.settings.reminders.test = date; save(); toast("Test on its way. It arrives within 15 minutes."); break;
@@ -888,6 +921,16 @@ const refreshAfterSync = () => { if (!["workout", "edit"].includes(view) && !$("
 if (Sync.enabled()) Sync.syncNow().then(refreshAfterSync);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Sync.enabled()) Sync.syncNow().then(refreshAfterSync); });
 Sync.onSynced(() => { const el = $("#syncStat"); if (el) el.textContent = syncLabel(); });
+
+// summary for the Scriptable Home Screen widget: today plus the next 6 days, readiness and the week so far
+Sync.setWidgetSource(() => {
+  const date = iso(), r = B.readiness(date), P = plan(), ls = L.lifts();
+  const days = Array.from({ length: 7 }, (_, k) => {
+    const d = iso(new Date(parse(date).getTime() + k * 864e5 + 3600e3)), day = L.dayPlan(d), S = day.lift ? P.sessions[day.lift] : null;
+    return { date: d, title: S ? S.title : day.weekend && day.games == null ? "Weekend" : "Rest day", kind: S?.kind === "lift" ? "lift" : S ? "routine" : "rest", lifts: S?.kind === "lift" ? S.ex.filter((e) => e.sets).length : 0, am: day.am ? P.sessions[day.am]?.title || null : null };
+  });
+  return { at: Date.now(), date, ready: r ? { date, score: r.score, key: BAND[r.key], t: r.t } : null, week: L.weekCount(date), planned: L.plannedLiftsPerWeek(), streak: L.streak(date), lastLift: ls.length ? ls[ls.length - 1].date : null, days };
+});
 
 // keep the push subscription fresh (Apple can rotate it)
 if (pushOK() && get().settings.reminders?.on && Notification.permission === "granted" && Sync.enabled()) subscribePush().catch(() => {});

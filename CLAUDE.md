@@ -7,6 +7,7 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - `js/logic.js`: cycle phases, auto-adjusted workouts, coach insights (Atlas), the Ask Claude prompt
 - `js/body.js`: Health data, readiness, muscle recovery, training load, plate math, warm-ups, weekly recap
 - `js/app.js`: every screen and interaction (including swipe-to-delete sets, the set power bar, effort chips and reminder settings)
+- `widget/rep-widget.js`: the Scriptable Home Screen and Lock Screen widget. It calls the `rep_widget` RPC and reads `data.widget`, a summary that app.js hands to sync.js (`setWidgetSource`). The copy in the repo has an empty `KEY`; the app fills it in only on the clipboard (Settings → Home Screen widget).
 - `js/sync.js`: Supabase sync through RPCs that check the private sync key. Push reminders come from the `reminders` edge function, run every 15 minutes by pg_cron; `sw.js` shows them · `js/store.js`: localStorage (`rep.v1`) · `js/photos.js`: progress photos in IndexedDB (on the device only)
 
 ## Rules
