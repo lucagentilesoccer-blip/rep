@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "7.1.0";
+const VERSION = "7.2.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -705,7 +705,20 @@ function histSheet(id) {
 // ── ATLAS ────────────────────────────────────────────
 // Chat runs through your database: the app posts, a worker on your PC answers with the Claude app on your plan.
 // While the PC is off, Atlas gives a quick answer from your data and the full reply comes when it's back.
-const SUGGEST = ["Should I train hard today?", "I'm short on time", "Something feels tight", "Why these weights?", "How was my week?"];
+// what to ask depends on where your day is
+function suggestions() {
+  const date = iso(), day = L.dayPlan(date), S = day.lift ? plan().sessions[day.lift] : null, lifted = get().sessions.some((q) => q.date === date && q.kind === "lift");
+  const ck = get().checkins.filter((c) => c.date === date).pop(), tmr = eventsOn(iso(new Date(Date.now() + 864e5))).some((e) => e.kind === "game"), h = new Date().getHours();
+  const out = [];
+  if (lifted) out.push("How did today's workout go?");
+  else if (S?.kind === "lift") out.push(`What should I focus on in ${S.title}?`, "I'm short on time today");
+  if (ck?.level >= 5) out.push("I'm sore, adjust today for me");
+  else out.push("Something feels tight");
+  if (tmr) out.push("Game tomorrow. What should I do tonight?");
+  if (h >= 19) out.push("How was my week?"); else out.push("Should I train hard today?");
+  out.push("Log a set for me", "Why these weights?");
+  return [...new Set(out)].slice(0, 6);
+}
 const atlas = { seen: null, pending: [], poll: null, more: false, sending: false };
 const workerOnline = () => !!atlas.seen && Date.now() - new Date(atlas.seen).getTime() < 90e3;
 // newest note Atlas (or Claude) left for a screen, if it's from the last day and a half
@@ -722,28 +735,46 @@ function actionHTML(m, a, i) {
     : a.type === "log" ? (a.entries || []).map((e) => `${esc(e.ex)}: ${(e.sets || []).map((q) => `${q.w ? `${q.w}×` : ""}${q.r}`).join(", ")}`).join("<br>") : "";
   return `<div class="act glass"><div class="grow"><b>${esc(a.label || (a.type === "log" ? "Log these sets" : "Change today's workout"))}</b><p>${what}</p></div><button class="btn ${done ? "ghost" : "chalk"} sm" data-act="atlas-apply" data-m="${m.id}" data-i="${i}" ${done ? "disabled" : ""}>${done ? "Done" : "Apply"}</button></div>`;
 }
+const dayLabel = (t) => { const d = iso(new Date(t)); return d === iso() ? "Today" : d === iso(new Date(Date.now() - 864e5)) ? "Yesterday" : fmt(d, { weekday: "long", month: "short", day: "numeric" }); };
+const timeLabel = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function threadMsgs() { const cut = get().atlasCleared || 0; return (get().atlas || []).filter((m) => typeof m.id !== "number" || m.id > cut); }
 function threadHTML() {
-  const msgs = get().atlas || [];
-  if (!msgs.length) return `<p class="fog empty">Ask anything about your training. Atlas sees your plan, your lifts, check-ins, Watch data and your About me.</p>`;
+  const msgs = threadMsgs();
+  if (!msgs.length) return `<div class="atempty"><p>Ask me anything about your training. I can see your plan, your lifts, check-ins, Watch data and your About me, and I can change today's workout or log sets when you ask.</p>
+    <div class="askgrid">${suggestions().slice(0, 4).map((q) => `<button class="glass" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
   const last = msgs[msgs.length - 1], waiting = last.role === "user" && last.status !== "error";
-  return msgs.map((m) => m.role === "user" ? `<div class="msg me ${m.status === "error" ? "err" : ""}"><p>${esc(m.body)}</p></div>`
-    : `<div class="msg at"><span class="breath" aria-hidden="true"></span><div class="mb">${fmtMsg(m.body)}${(m.actions || []).map((a, i) => actionHTML(m, a, i)).join("")}</div></div>`).join("")
-    + (waiting ? `<div class="msg at typing"><span class="breath" aria-hidden="true"></span><div class="mb"><p class="fog">${workerOnline() ? "Atlas is thinking" : "Saved. Atlas answers in full as soon as your PC is on."}</p>${workerOnline() ? `<i class="dots"><b></b><b></b><b></b></i>` : ""}</div></div>` : "");
+  let out = "", lastDay = "";
+  for (const m of msgs) {
+    const at = m.created_at || Date.now(), dl = dayLabel(at);
+    if (dl !== lastDay) { out += `<div class="daysep"><span>${esc(dl)}</span></div>`; lastDay = dl; }
+    out += m.role === "user"
+      ? `<div class="msg me ${m.status === "error" ? "err" : ""}"><p>${esc(m.body)}</p>${m.status === "error" ? `<span class="mt">Didn't go through. <button class="link inline" data-act="atlas-suggest" data-v="${esc(m.body)}">Try again</button></span>` : ""}</div>`
+      : `<div class="msg at"><span class="av" aria-hidden="true"></span><div class="mb">${fmtMsg(m.body)}${(m.actions || []).map((a, i) => actionHTML(m, a, i)).join("")}<span class="mt">${timeLabel(at)}</span></div></div>`;
+  }
+  if (waiting) out += `<div class="msg at typing"><span class="av" aria-hidden="true"></span><div class="mb">${workerOnline() ? `<i class="dots"><b></b><b></b><b></b></i>` : `<p class="fog">Saved. I'll answer in full as soon as your PC is on.</p>`}</div></div>`;
+  return out;
 }
 function atlasStatus() {
   if (!Sync.enabled()) return `<span class="st"><i class="dot"></i>Turn on cloud sync to chat</span>`;
   return workerOnline() ? `<span class="st"><i class="dot fresh"></i>Online on your PC</span>` : `<span class="st"><i class="dot steady"></i>Your PC is off. Quick answers now, full replies later</span>`;
 }
 VIEWS.coach = () => {
-  const ins = L.insights(iso()), wk = atlasNote("week") || (get().notes || []).find((n) => n.topic === "week" && Date.now() - new Date(n.at).getTime() < 7 * 864e5);
-  const topical = ["today", "body", "progress"].map(atlasNote).filter(Boolean);
-  const shown = atlas.more ? ins : ins.slice(0, 3);
-  return `<header class="top"><div class="row" style="gap:14px;align-items:center"><span class="breath" style="width:46px;height:46px" aria-hidden="true"></span><div><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div></div></header>
-    ${wk ? `<div class="sec">Weekly check-in</div><div class="lede"><div class="mb">${fmtMsg(wk.body)}</div></div>` : ""}
-    <div class="sec">What I'm noticing</div><div class="list">${topical.map((n) => `<div class="note good"><div><b>From Atlas</b><p>${esc(n.body)}</p></div></div>`).join("")}${shown.map(noteHTML).join("")}</div>
-    ${ins.length > 3 ? `<button class="link" data-act="atlas-more">${atlas.more ? "Show less" : `Show ${ins.length - 3} more`}</button>` : ""}
-    <div class="sec">Chat</div><div class="thread" id="thread">${threadHTML()}</div>
-    <div class="hscroll suggest">${SUGGEST.map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+  const r = B.readiness(), ins = L.insights(iso());
+  const wk = (get().notes || []).filter((n) => n.topic === "week" && Date.now() - new Date(n.at).getTime() < 7 * 864e5).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
+  const today = atlasNote("today"), topical = ["body", "progress"].map(atlasNote).filter(Boolean);
+  // cards you swipe through: the weekly check-in, Atlas's notes, then what the app spotted in your data
+  const cards = [
+    ...(wk ? [{ tone: "fresh", t: "Your week", d: wk.body, k: "week" }] : []),
+    ...topical.map((n) => ({ tone: "fresh", t: n.topic === "body" ? "Recovery" : "Progress", d: n.body })),
+    ...ins.map((n) => ({ tone: n.tone, t: n.t, d: n.d })),
+  ];
+  atlas.cards = cards;
+  const thinking = threadMsgs().slice(-1)[0]?.role === "user";
+  return `<header class="athead"><span class="orbig ${thinking && workerOnline() ? "thinking" : ""}" aria-hidden="true"></span><div class="grow"><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div>${threadMsgs().length ? `<button class="orb glass" data-act="atlas-new" aria-label="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ""}</header>
+    <section class="brief"><div class="nk">Today's read</div><p>${esc(today ? today.body : atlasLine(r))}</p></section>
+    ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""}" data-act="atlas-card" data-v="${k}"><i class="tn" aria-hidden="true"></i><b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
+    <div class="thread" id="thread">${threadHTML()}</div>
+    <div class="hscroll suggest">${suggestions().map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <button class="link" data-act="ask">Open in the Claude app instead</button>`;
 };
 after.coach = () => {
@@ -756,7 +787,7 @@ async function atlasFetch() {
     atlas.seen = r.worker_seen; atlas.pending = r.pending || [];
     const before = JSON.stringify(get().atlas || []);
     get().atlas = (r.msgs || []).slice(-60); if (JSON.stringify(get().atlas) !== before) save(true);
-    if (view === "coach") { const t = $("#thread"), st = $("#atStat"); if (t && JSON.stringify(get().atlas) !== before) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); } if (st) st.innerHTML = atlasStatus(); }
+    if (view === "coach") { const t = $("#thread"), st = $("#atStat"); if (t && JSON.stringify(get().atlas) !== before) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: calm() ? "auto" : "smooth" }); } if (st) st.innerHTML = atlasStatus(); $(".orbig")?.classList.toggle("thinking", threadMsgs().slice(-1)[0]?.role === "user" && workerOnline()); }
   } catch {}
 }
 function atlasPoll() {
@@ -779,6 +810,7 @@ async function atlasSendMsg(text) {
   atlas.sending = true;
   const D = get(); D.atlas = [...(D.atlas || []), { id: `tmp${Date.now()}`, role: "user", body: text, status: "pending" }];
   const t = $("#thread"); if (t) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" }); }
+  $(".orbig")?.classList.toggle("thinking", workerOnline());
   const inp = $("#atlasIn"); if (inp) { inp.value = ""; inp.style.height = ""; }
   try {
     const m = await Sync.atlasSend(text, { date: iso(), view, active: !!D.active, at: new Date().toString() });
@@ -1154,9 +1186,11 @@ document.addEventListener("click", (ev) => {
     case "photo-del": Ph.remove(el.dataset.id).then(() => { closeSheet(); keepScroll(render); toast("Photo deleted"); }); break;
     case "recap": shareRecap(); break;
     case "pick-ex": pickEx = v; keepScroll(render); break;
-    case "atlas-suggest": atlasSendMsg(v); break;
+    case "atlas-suggest": closeSheet(); atlasSendMsg(v); break;
     case "atlas-apply": atlasApply(el.dataset.m, +el.dataset.i); break;
     case "atlas-more": atlas.more = !atlas.more; keepScroll(render); break;
+    case "atlas-card": { const c = atlas.cards?.[+v]; if (c) sheet(`<div class="nk">${c.k === "week" ? "Weekly check-in" : "Atlas noticed"}</div><h2 style="font-size:28px;margin:2px 0 12px">${esc(c.t)}</h2><div class="mb">${fmtMsg(String(c.d || ""))}</div><div class="stack"><button class="btn chalk block" data-act="atlas-suggest" data-v="${esc(`Tell me more about this: ${c.t}`)}">Ask Atlas about this</button><button class="btn ghost block" data-act="close">Close</button></div>`); break; }
+    case "atlas-new": { const ids = (D.atlas || []).map((m) => m.id).filter((x) => typeof x === "number"); D.atlasCleared = Math.max(D.atlasCleared || 0, ...ids); save(true); keepScroll(render); toast("New chat"); break; }
     case "ask": askClaude(false); break;
     case "ask-copy": askClaude(true); break;
     case "hist": histSheet(el.dataset.id); break;
