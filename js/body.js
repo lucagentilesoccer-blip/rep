@@ -103,17 +103,33 @@ export const recTone = (p) => (p >= 80 ? "ready" : p >= 50 ? "steady" : "low");
 
 // ── Plates ───────────────────────────────────────────
 // Smallest set of plates per side that hits the target exactly; otherwise the closest you can load.
+// Plates per side for a total, using only the plates you own. Counts are pairs (one plate for each side);
+// without a count a plate is treated as unlimited. Fewest plates wins.
 export function plateMath(total) {
-  const { bar, plates } = get().settings, ps = [...plates].sort((a, b) => b - a);
+  const { bar, plates } = get().settings, counts = get().settings.plateCounts || {}, ps = [...plates].sort((a, b) => b - a);
   const side = (total - bar) / 2;
-  if (side <= 0) return { total: bar, side: [], exact: total === bar, bar };
-  const best = new Map([[0, []]]);
-  const max = Math.ceil(side) + Math.max(...ps);
-  for (let s = 1; s <= max; s++) for (const p of ps) { const prev = best.get(s - p); if (prev && (!best.has(s) || best.get(s).length > prev.length + 1)) best.set(s, [...prev, p].sort((a, b) => b - a)); }
-  if (best.has(side)) return { total, side: best.get(side), exact: true, bar };
+  if (side <= 0) return { total: bar, side: [], exact: total === bar, bar, lower: bar, upper: null };
+  const max = side + Math.max(...ps);
+  let best = new Map([[0, []]]);
+  for (const p of ps) {
+    const c = counts[p] ?? 99, next = new Map(best);
+    for (const [s0, list] of best) for (let k = 1; k <= c && s0 + k * p <= max + 0.001; k++) {
+      const ns = Math.round((s0 + k * p) * 100) / 100, nl = [...list, ...Array(k).fill(p)];
+      if (!next.has(ns) || next.get(ns).length > nl.length) next.set(ns, nl);
+    }
+    best = next;
+  }
+  const key = Math.round(side * 100) / 100;
+  if (best.has(key)) return { total, side: best.get(key), exact: true, bar, lower: total, upper: total };
   const sums = [...best.keys()].sort((a, b) => a - b);
-  const lo = sums.filter((s) => s < side).pop() ?? 0, hi = sums.find((s) => s > side);
+  const lo = sums.filter((x) => x < key).pop() ?? 0, hi = sums.find((x) => x > key);
   return { total, side: best.get(lo), exact: false, bar, lower: bar + lo * 2, upper: hi != null ? bar + hi * 2 : null };
+}
+// every total you can load, low to high (for stepping through weights that actually exist)
+export function loadableTotals(limit = 600) {
+  const out = []; let w = get().settings.bar;
+  while (w <= limit) { out.push(w); const m = plateMath(w + 0.5); if (m.upper == null) break; w = m.upper; }
+  return out;
 }
 export function loadable(total, dir = 0) {
   const m = plateMath(total); if (m.exact) return total;
