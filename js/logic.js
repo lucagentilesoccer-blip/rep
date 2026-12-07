@@ -74,6 +74,47 @@ export function exerciseHistory(id) {
     return { date: s.date, best, e1rm: Math.round(e1rm(best.w, best.r)), sets: done };
   }).filter(Boolean);
 }
+// ── Forecasts: what your Watch numbers mean for today's lifts ──
+// For every past lift day that has a readiness score, compare how strong you were (your best sets vs your usual on
+// those lifts) with that morning's readiness. The slope is how much readiness moves YOUR strength. Until there are 6
+// such days it leans on a cautious starting guess: each readiness point is worth 0.16% (90 ≈ +3%, 40 ≈ −5%).
+const PRIOR = 0.0016;
+let fxCache = { k: "", v: null };
+export function readinessEffect(date = iso()) {
+  const key = `${date}:${get().sessions.length}:${Object.keys(get().health).length}`;
+  if (fxCache.k === key) return fxCache.v;
+  const pts = [];
+  for (const s of lifts().filter((q) => q.date < date).slice(-40)) {
+    const r = readiness(s.date); if (!r || r.partial) continue;
+    const rat = s.ex.filter((e) => e.log !== false).map((e) => { const t = typicalE1rm(e.id, s.date), h = exerciseHistory(e.id).find((x) => x.date === s.date); return t && h ? h.e1rm / t : null; }).filter((x) => x && x > 0.6 && x < 1.4);
+    if (rat.length) pts.push([r.score, rat.reduce((a, b) => a + b, 0) / rat.length]);
+  }
+  let slope = PRIOR;
+  if (pts.length >= 6) {
+    const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, my = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+    const sxx = pts.reduce((t, p) => t + (p[0] - mx) ** 2, 0), sxy = pts.reduce((t, p) => t + (p[0] - mx) * (p[1] - my), 0);
+    const b = sxx > 0 ? Math.max(0, Math.min(0.006, sxy / sxx)) : PRIOR, w = pts.length / (pts.length + 6);
+    slope = w * b + (1 - w) * PRIOR;
+  }
+  fxCache = { k: key, v: { slope, n: pts.length, learned: pts.length >= 6 } };
+  return fxCache.v;
+}
+// how strong you should be today vs your usual, from this morning's readiness: +0.03 = 3% stronger
+export function strengthToday(date = iso()) {
+  const r = readiness(date); if (!r) return null;
+  const fx = readinessEffect(date);
+  return { pct: fx.slope * (r.score - 70), score: r.score, ...fx };
+}
+// reps you should get at a weight today on set j (later sets lose a little to fatigue), from your recent bests
+export function predictReps(e, w, j = 0, date = iso()) {
+  // your recent level: the last session counts most, the two before it keep one great or bad day from dominating
+  const h = exerciseHistory(e.id).filter((x) => x.date < date).slice(-3);
+  const typ = h.length ? 0.6 * h[h.length - 1].e1rm + 0.4 * (h.reduce((t, x) => t + x.e1rm, 0) / h.length) : e.typ; w = +w;
+  if (!typ || !w || e.log === false) return null;
+  const st = strengthToday(date), est = typ * (1 + (st?.pct || 0));
+  const r = 30 * (est / w - 1) - j * 0.45;
+  return r < 1 ? 0 : Math.min(30, Math.round(r));
+}
 export function loggedExercises() {
   const m = new Map();
   for (const s of lifts()) for (const e of s.ex) if (e.log !== false && e.sets.some((x) => x.done && x.w > 0)) m.set(e.id, e.name);

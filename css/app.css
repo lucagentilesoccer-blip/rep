@@ -863,7 +863,7 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 body.enter #app > .coachline.top { animation: arrive 1s var(--out) both .3s; }
 .lifts .upd { font: 700 11.5px/1 var(--font); font-style: normal; color: var(--fresh); background: rgba(61, 219, 180, .14); padding: 3px 6px; border-radius: 999px; margin-right: 7px; vertical-align: 3px; font-stretch: 110%; }
 .lifts .upd.dn { color: var(--fog); background: rgba(255, 255, 255, .08); }
-.t-fresh { color: var(--fresh); } .t-steady { color: var(--steady); } .t-drained { color: var(--drained); }
+.tx-fresh { color: var(--fresh); } .tx-steady { color: var(--steady); } .tx-drained { color: var(--drained); }
 /* ── v7.3 Atlas replies: a text, then cards ────────── */
 .mb .pn { font-weight: 750; font-stretch: 118%; font-variant-numeric: tabular-nums; color: var(--chalk); white-space: nowrap; }
 .mb b .pn, .mb b { font-weight: 700; }
@@ -885,3 +885,41 @@ body.enter #app > .coachline.top { animation: arrive 1s var(--out) both .3s; }
 .meaning dt { font-weight: 700; font-size: 17px; }
 .meaning dd { margin: 4px 0 0; color: var(--fog); font-size: 15px; line-height: 1.45; }
 .meaning dd b { color: var(--chalk); font-weight: 600; }
+
+/* ── v7.3 no hairlines: spacing and type do the grouping ───────────── */
+/* Rows used to be separated by thin lines. Now each row is its own block with air around it, tappable rows
+   get a faint tray so you can see where to press, and lists start and end with space instead of a rule. */
+.lifts, .lifts li, .hero .notes, .list, .r + .r, .note + .note, .fld + .fld, .mrow + .mrow, .check + .check, .tiles, .coachline,
+.bx, .bx:last-child, .ex, .ex:last-of-type, .fld + .r, .steps, .steps li, .about, .stats div, .meaning, .meaning div, table.mini td { border: 0 !important; }
+.tile + .tile { border-left: 0; }
+.vitals button + button::before { display: none; }
+.daysep::before, .daysep::after { display: none; }
+.daysep { justify-content: center; margin: 14px 0 2px; }
+/* tappable rows: a soft tray, spaced apart */
+.list { display: grid; gap: 6px; padding: 2px 0; }
+.list > .r, .list > button.mrow, .list > .check { border-radius: 20px; background: rgba(255, 255, 255, .045); }
+.list > .r:active, .list > button.mrow:active, .list > .check:active { background: rgba(255, 255, 255, .09); }
+.list > .fld, .list > .note, .list > .mrow:not(button) { padding-top: 10px; padding-bottom: 10px; }
+/* Today's lifts: a little more air per row, numbers aligned */
+.lifts { display: grid; gap: 2px; margin: 18px 0 20px; }
+.lifts li { padding: 9px 0; }
+.lifts li:nth-child(odd) { background: linear-gradient(90deg, rgba(255, 255, 255, .04), transparent 85%); border-radius: 12px; margin: 0 -10px; padding-left: 10px; padding-right: 10px; }
+/* settings, guides and explainers: blocks with space between */
+.steps { display: grid; gap: 4px; }
+.steps li { padding: 12px 4px; }
+.meaning { display: grid; gap: 4px; }
+.meaning div { padding: 10px 4px; }
+.stats { gap: 2px; }
+.stats div { padding: 5px 0; }
+table.mini td { padding: 8px 0; }
+.ex.now { border: 0 !important; }
+.coachline.small { padding: 12px 4px; }
+/* ── v7.4 forecast: what the Watch numbers predict ── */
+.fcast { display: grid; gap: 12px; width: 100%; text-align: left; margin-top: 16px; padding: 4px 6px; }
+.fcast > div { display: grid; grid-template-columns: 78px auto minmax(0, 1fr); align-items: baseline; column-gap: 12px; }
+.fcast .fk { font-size: 13px; font-weight: 600; color: var(--fog); }
+.fcast b { font-size: 26px; line-height: 1; white-space: nowrap; }
+.fcast b i { font-style: normal; color: var(--dim); font-size: 18px; margin: 0 4px; font-stretch: 100%; }
+.fcast .fs { font-size: 13.5px; color: var(--fog); line-height: 1.35; }
+.fcast:active { opacity: .7; }
+body.enter #app > .fcast { animation: arrive 1s var(--out) both .95s; }

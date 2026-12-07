@@ -73,6 +73,7 @@ async function brief(w) {
     `WATCH DATA\n${health.join("\n") || "(none)"}`,
     `SORENESS CHECK-INS\n${checkins.join("\n") || "(none)"}`,
     `PRACTICES AND GAMES LOGGED\n${loads.join("\n") || "(none)"}`,
+    `FORECAST (from Watch data and the user's own history): ${wid.forecast ? `strength today ${wid.forecast.strengthPct ?? "?"}% vs usual (${wid.forecast.learnedFrom >= 6 ? `learned from ${wid.forecast.learnedFrom} lift days` : "starting guess, not learned yet"}); tomorrow's readiness ${wid.forecast.tomorrowUsual ?? "?"} with usual sleep, ${wid.forecast.tomorrowWithTargetSleep ?? "?"} with target sleep` : "(none yet)"}`,
     `STRENGTH (estimated max, 4-week change): ${(wid.strength || []).map((x) => `${x.n} ${x.now} lb (${x.ch >= 0 ? "+" : ""}${x.ch})`).join(", ") || "(not enough data)"}`,
     `PROGRAM SESSIONS: ${sessionsList.join(" | ")}`,
     `EQUIPMENT: bar ${D.settings?.bar ?? 35} lb, plates ${(D.settings?.plates || []).join("/")} lb, dumbbells ${(D.settings?.dumbbells || [5, 8, 10, 20]).join("/")} lb per hand.`,

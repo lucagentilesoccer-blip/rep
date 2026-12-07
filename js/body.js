@@ -37,14 +37,15 @@ function baseline(key, date, days = 21) {
 
 // ── Readiness (0-100) ────────────────────────────────
 // Sleep, HRV and resting HR vs your own baseline, today's soreness, and the last 2 days of load.
-export function readiness(date = iso()) {
-  const P = plan(), h = healthOn(date) || {}, parts = [];
+// sim = { h, ck } to ask "what would readiness be with these numbers?" (used for tomorrow's forecast)
+export function readiness(date = iso(), sim = null) {
+  const P = plan(), h = (sim ? sim.h : healthOn(date)) || {}, parts = [];
   if (h.sleep != null) parts.push({ k: "Sleep", w: 0.35, s: clamp((h.sleep / 60 / P.rules.sleepTarget) * 100, 0, 100), v: hm(h.sleep), d: h.sleep / 60 >= P.rules.sleepTarget ? "On target" : `${(P.rules.sleepTarget - h.sleep / 60).toFixed(1)} h short` });
   const bh = baseline("hrv", date);
   if (h.hrv != null) parts.push({ k: "HRV", w: 0.25, s: bh ? clamp(60 + ((h.hrv - bh) / (bh * 0.25)) * 40, 0, 100) : 70, v: `${Math.round(h.hrv)} ms`, d: bh ? delta(h.hrv, bh, "ms") : "Building your baseline" });
   const br = baseline("rhr", date);
   if (h.rhr != null) parts.push({ k: "Resting HR", w: 0.15, s: br ? clamp(60 - ((h.rhr - br) / (br * 0.08)) * 40, 0, 100) : 70, v: `${Math.round(h.rhr)} bpm`, d: br ? delta(h.rhr, br, "bpm") : "Building your baseline" });
-  const ck = get().checkins.filter((c) => c.date === date).pop();
+  const ck = sim ? sim.ck : get().checkins.filter((c) => c.date === date).pop();
   if (ck) parts.push({ k: "Soreness", w: 0.25, s: 100 - ck.level * 10, v: `${ck.level}/10`, d: ck.areas?.length ? ck.areas.join(" + ") : "Overall" });
   const ld = load2d(date);
   if (ld > 0) parts.push({ k: "Last 48 h", w: 0.12, s: clamp(100 - (ld / 1200) * 60, 25, 100), v: `${Math.round(ld)} load`, d: ld > 900 ? "Heavy couple of days" : "Manageable" });
@@ -57,6 +58,24 @@ export function readiness(date = iso()) {
 const hm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const delta = (v, b, u) => { const d = Math.round(v - b); return d === 0 ? "At your baseline" : `${d > 0 ? "+" : ""}${d} ${u} vs your normal`; };
 export { hm, baseline };
+
+// ── Tomorrow's readiness, before it happens ──────────
+// Tonight's sleep is the one number you still control, so tomorrow is forecast twice: sleeping like you usually do
+// (your last 7 nights) and sleeping your target. HRV drifts halfway back to your normal overnight; resting HR goes back
+// to normal; soreness eases a point, unless you trained legs or practised today. Today's load still counts.
+export function tomorrow(date = iso()) {
+  const t = addDays(date, 1), P = plan(), sl = [];
+  for (let i = 0; i < 7; i++) { const x = healthOn(addDays(date, -i)); if (x?.sleep) sl.push(x.sleep); }
+  if (sl.length < 2) return null;
+  const h = healthOn(date) || {}, bh = baseline("hrv", t), br = baseline("rhr", t);
+  const hrv = h.hrv && bh ? bh + (h.hrv - bh) * 0.5 : bh ?? h.hrv, rhr = br ?? h.rhr;
+  const ck0 = get().checkins.filter((c) => c.date === date).pop(), hard = loadOn(date) > 0;
+  const ck = ck0 ? { ...ck0, level: Math.max(0, Math.min(10, ck0.level + (hard ? 0 : -1))) } : null;
+  const usualMin = avg(sl), targetMin = (P.rules.sleepTarget || 8) * 60;
+  const usual = readiness(t, { h: { sleep: usualMin, hrv, rhr }, ck }), best = readiness(t, { h: { sleep: Math.max(targetMin, usualMin), hrv, rhr }, ck });
+  if (!usual || !best) return null;
+  return { date: t, usual, best, usualMin, targetMin };
+}
 
 // ── Training load (session RPE × minutes) ────────────
 export function loadOn(date) {

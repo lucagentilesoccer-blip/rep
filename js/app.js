@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "7.3.0";
+const VERSION = "7.4.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -177,16 +177,27 @@ VIEWS.today = () => {
     <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">${sleepVs(h)}</span></button>
     <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">${hrvVs(h, date)}</span></button>
     <button data-act="checkin-only"><b class="v plate">${ck ? ck.level : "—"}<small>/10</small></b><span class="k">sore</span></button></div>`;
+  x += forecastHTML(date, ctx.w);
   return x;
 };
+// what the Watch numbers predict: how strong you'll be today, and tomorrow's readiness with usual vs target sleep
+function forecastHTML(date, w) {
+  const st = L.strengthToday(date), tm = B.tomorrow(date); if (!st && !tm) return "";
+  const pct = st ? Math.round(st.pct * 100) : 0, hm2 = (m) => B.hm(m).replace(" ", "");
+  const main = w?.ex.find((e) => e.target && e.log !== false), pr = main ? L.predictReps(main, main.target, 0, date) : null;
+  return `<button class="fcast" data-act="ready-detail">
+    ${st ? `<div><span class="fk">Today</span><b class="plate ${pct > 0 ? "tx-fresh" : pct < -2 ? "tx-steady" : ""}">${pct > 0 ? "+" : ""}${pct}%</b><span class="fs">strength vs your usual${pr != null ? `. ${esc(main.name)}: about ${pr} reps at ${main.target}` : ""}</span></div>` : ""}
+    ${tm ? `<div><span class="fk">Tomorrow</span><b class="plate">${tm.usual.score}${tm.best.score > tm.usual.score ? `<i>→</i>${tm.best.score}` : ""}</b><span class="fs">${tm.best.score > tm.usual.score ? `with your usual ${hm2(tm.usualMin)} of sleep, or ${tm.best.score} if you get ${hm2(tm.targetMin)}` : `readiness if you sleep like usual`}</span></div>` : ""}
+  </button>`;
+}
 // HRV and sleep only mean something next to your own normal: "+9 vs normal" says more than "71"
 function hrvVs(h, date) {
   if (!h.hrv) return "HRV"; const b = B.baseline("hrv", date); if (!b) return "HRV";
-  const d = Math.round(h.hrv - b), pct = d / b; return `<span class="${pct > 0.05 ? "t-fresh" : pct < -0.12 ? "t-drained" : pct < -0.05 ? "t-steady" : ""}">HRV ${d > 0 ? "+" : ""}${d}</span>`;
+  const d = Math.round(h.hrv - b), pct = d / b; return `<span class="${pct > 0.05 ? "tx-fresh" : pct < -0.12 ? "tx-drained" : pct < -0.05 ? "tx-steady" : ""}">HRV ${d > 0 ? "+" : ""}${d}</span>`;
 }
 function sleepVs(h) {
   if (!h.sleep) return "sleep"; const t = plan().rules.sleepTarget || 8, d = h.sleep / 60 - t;
-  return d >= -0.25 ? `<span class="t-fresh">sleep</span>` : `<span class="${d < -1 ? "t-drained" : "t-steady"}">${(-d).toFixed(1)}h short</span>`;
+  return d >= -0.25 ? `<span class="tx-fresh">sleep</span>` : `<span class="${d < -1 ? "tx-drained" : "tx-steady"}">${(-d).toFixed(1)}h short</span>`;
 }
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
@@ -240,6 +251,11 @@ function readyDetail() {
   const r = B.readiness(); if (!r) return;
   sheet(`<div class="xs fog" style="text-align:center">Readiness today</div><div class="big plate" style="color:${COL[BAND[r.key]]}" data-count="${r.score}">${r.score}</div><h2 style="text-align:center;font-size:26px;margin-top:8px">${esc(r.t)}</h2><p class="fog" style="text-align:center;margin-top:4px">${esc(r.d)}</p>
     <div class="sec">What's behind it</div><div class="list">${r.parts.map((p) => `<div class="mrow"><span><b style="font-weight:600">${esc(p.k)}</b><br><span class="xs fog">${esc(p.d)}</span></span><span class="meter"><i style="width:${p.s}%;background:${COL[toneOf(p.s)]}"></i></span><span class="num sm" style="text-align:right">${esc(p.v)}</span></div>`).join("")}</div>
+    ${(() => { const st = L.strengthToday(), tm = B.tomorrow(); if (!st && !tm) return ""; const pct = st ? Math.round(st.pct * 100) : 0;
+      return `<div class="sec">What it predicts</div><dl class="meaning">
+        ${st ? `<div><dt>Today: ${pct > 0 ? "+" : ""}${pct}% strength</dt><dd>${st.learned ? `Learned from your own ${st.n} lift days: on days like this you lift about ${Math.abs(pct)}% ${pct >= 0 ? "above" : "below"} your usual.` : `A starting guess for now. After 6 lift days with Watch data (you have ${st.n}), Rep learns how much readiness actually moves your lifts.`} Your workout's predicted reps use this.</dd></div>` : ""}
+        ${tm ? `<div><dt>Tomorrow: ${tm.usual.score}${tm.best.score > tm.usual.score ? ` or ${tm.best.score}` : ""}</dt><dd>${tm.best.score > tm.usual.score ? `${tm.usual.score} if you sleep your usual ${B.hm(tm.usualMin)}. ${tm.best.score} (${esc(tm.best.t.toLowerCase())}) if you get ${B.hm(tm.targetMin)}.` : `Sleeping like you have been keeps you at ${tm.usual.score}, ${esc(tm.usual.t.toLowerCase())}.`} It assumes HRV drifts back toward your normal overnight.</dd></div>` : ""}
+      </dl>`; })()}
     <p class="xs dim" style="margin-top:12px">Compared with your own last 3 weeks. It's a guide, not a diagnosis. If something hurts, that wins.</p>
     <div class="stack"><button class="btn block" data-act="close">Close</button></div>`);
 }
@@ -318,8 +334,9 @@ function setPlan(e, j) {
   const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
   const ghost = s.ghost ? s.ghost.split("×") : [];
   const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : "";
-  const r = s.r !== "" && s.r != null ? +s.r : ghost[1] ? +ghost[1] : L.topRep(e.reps) || "";
-  return { w, r };
+  const hi = L.topRep(e.reps), pred = w !== "" ? L.predictReps(e, w, j, get().active?.date) : null;
+  const r = s.r !== "" && s.r != null ? +s.r : pred != null ? (hi ? Math.min(hi, pred) : pred) : ghost[1] ? +ghost[1] : hi || "";
+  return { w, r, pred };
 }
 // Atlas's own cues for today's lifts, written on your PC each morning (topic "lift": { "<exercise name>": "<cue>" })
 function liftCue(e) {
@@ -366,9 +383,15 @@ function exHTML(e, i) {
     <h3 class="exname"><button data-act="ex-info" data-v="${esc(e.id)}">${esc(e.name)}</button></h3>
     ${nums}
     ${pm ? `<button class="loadrow" data-act="plates" data-v="${tw}" aria-label="Plates for ${tw} lb">${plateGlyphs(pm.side)}<span class="grow">${pm.side.length ? "each side" : ""}${pm.exact ? "" : `<br><span class="warnline">Closest you can load is ${pm.lower} lb</span>`}</span><span class="chev">${I.chev}</span></button>` : ""}
-    ${last || why || e.note ? `<div class="atline"><span class="breath" aria-hidden="true"></span><p>${last ? `Last time <b>${last}</b>. ` : ""}${esc(why)}${e.note ? ` ${esc(e.note)}` : ""}</p></div>` : ""}
+    ${last || why || e.note || sp.pred != null ? `<div class="atline"><span class="breath" aria-hidden="true"></span><p>${last ? `Last time <b>${last}</b>. ` : ""}${esc(why)}${sp.pred != null && tw ? ` ${predLine(e, tw, sp.pred)}` : ""}${e.note ? ` ${esc(e.note)}` : ""}</p></div>` : ""}
     ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}
     <div class="toks" role="group" aria-label="Sets">${tokens}</div></section>`;
+}
+// "Predicted 9 reps at 135 today": from your recent bests on this lift, adjusted for this morning's readiness
+function predLine(e, w, pred) {
+  const st = L.strengthToday(get().active?.date || iso()), lo = L.lowRep(e.reps), hi = L.topRep(e.reps);
+  const tail = pred > hi + 1 ? " That's past the range, so this weight should go up soon." : lo && pred < lo ? " That's under the range, so it's fine to go lighter." : "";
+  return `Predicted <b>${pred} reps</b> at ${w}${st ? ` with readiness ${st.score}` : ""}.${tail}`;
 }
 // the big log button: the next set in the group you're on, with what will be logged
 const logDock = document.createElement("div"); logDock.id = "logdock"; document.body.append(logDock);
@@ -416,7 +439,8 @@ function restNote(i, j) {
   if (hi && r >= hi && s.rpe === "easy" && up !== w) return { t: `Top of the range and it felt easy. Try ${up} lb for the next set.`, w: up };
   if (hi && r > hi + 1 && up !== w) return { t: `${r} reps is past the range. ${up} lb next set will keep you in it.`, w: up };
   if (s.rpe === "hard") return { t: `Hard is right where you want it. Same ${w} lb, aim for ${Math.max(lo || 1, r - 1)} or more.` };
-  return { t: `Next: ${w ? `${w} × ` : ""}${r}. ${hi && r >= hi ? "You're at the top of the range." : "Same again."}` };
+  const pr = w ? L.predictReps(e, w, nx, a.date) : null;
+  return { t: `Next: ${w ? `${w} × ` : ""}${pr != null ? `${Math.min(pr, hi || pr)}, predicted` : r}. ${hi && r >= hi ? "You're at the top of the range." : pr != null && pr < r ? "Expect a rep less as you tire." : "Same again."}` };
 }
 function logSet(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
@@ -1445,7 +1469,8 @@ Sync.setWidgetSource(() => {
     .sort((a, b) => b.k - a.k).slice(0, 3).map(({ k, ...x }) => x);
   const rc = B.recap(date), h = B.healthOn(date) || {};
   return { at: Date.now(), date, ready: r ? { date, score: r.score, key: BAND[r.key], t: r.t } : null, week: L.weekCount(date), planned: L.plannedLiftsPerWeek(), streak: L.streak(date),
-    lastLift: ls.length ? ls[ls.length - 1].date : null, days, ex, heat, strength, sets: rc.sets, prs: rc.prs.length, atlas: atlasLine(r), sleepTarget: P.rules.sleepTarget || 8, sleep: h.sleep || null, hrv: h.hrv || null };
+    lastLift: ls.length ? ls[ls.length - 1].date : null, days, ex, heat, strength, sets: rc.sets, prs: rc.prs.length, atlas: atlasLine(r), sleepTarget: P.rules.sleepTarget || 8, sleep: h.sleep || null, hrv: h.hrv || null,
+    forecast: (() => { const st = L.strengthToday(date), tm = B.tomorrow(date); return { strengthPct: st ? Math.round(st.pct * 100) : null, learnedFrom: st?.n || 0, tomorrowUsual: tm?.usual.score ?? null, tomorrowWithTargetSleep: tm?.best.score ?? null, usualSleepMin: tm ? Math.round(tm.usualMin) : null }; })() };
 });
 
 // keep the push subscription fresh (Apple can rotate it)
