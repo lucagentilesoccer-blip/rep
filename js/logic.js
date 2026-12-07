@@ -52,6 +52,15 @@ export function prevSets(exId, beforeDate) {
 }
 export const topRep = (reps) => { const m = String(reps).match(/(\d+)(?:\s*-\s*(\d+))?/); return m ? +(m[2] || m[1]) : 0; };
 export const e1rm = (w, r) => (w > 0 ? w * (1 + r / 30) : r);
+export const lowRep = (reps) => { const m = String(reps).match(/(\d+)/); return m ? +m[1] : 0; };
+// one step heavier or lighter, in weights you can actually load: plates for bar lifts, your dumbbells, cable/machine steps
+export function stepW(e, w, dir) {
+  w = +w || 0;
+  if (e.bar) return dir > 0 ? nextLoadable(w) : Math.max(get().settings.bar, loadable(w - 0.01, -1));
+  if (e.db) { const d = dbs(); return dir > 0 ? (d.find((x) => x > w) ?? w) : ([...d].reverse().find((x) => x < w) ?? d[0]); }
+  const inc = e.inc || plan().rules.increment || 5;
+  return Math.max(0, Math.round((w + dir * inc) * 10) / 10);
+}
 // your usual level on a lift: the average best estimated max of the last 3 sessions before a date
 export function typicalE1rm(id, before) {
   const h = exerciseHistory(id).filter((x) => x.date < before).slice(-3);
@@ -123,7 +132,7 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
       if (fine && hit && wentMax) { target = topW; why = "You hit your reps, but a set went all-out. Same weight today until it feels solid."; }
       else if (fine && hit) { target = up; why = allEasy ? `You hit the top of the range and it felt easy, so go up ${up - topW} lb.` : `You hit the top of the range last time, so go up ${up - topW} lb.`; }
       else if (fine && allEasy && eff.length >= prev.sets.length) { target = step(topW); why = `Every set felt easy last time, so go up ${target - topW} lb.`; }
-      else target = topW;
+      else { target = topW; const lo = prev.sets.filter((x) => x.r < topRep(e.reps)).length; why = fine && topRep(e.reps) ? (wentMax ? "A set went all-out last time. Same weight until it feels solid." : `Same weight. Get ${lo > 1 ? "every set" : "the last set"} to ${topRep(e.reps)} reps and it goes up next time.`) : ""; }
       if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : e.db ? dbSnap(topW * factor) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
       if (e.db && target) target = dbSnap(target);
     }

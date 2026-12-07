@@ -766,3 +766,122 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 .askgrid button:active { transform: scale(.96); }
 .typing .mb { padding-top: 6px; }
 .thread:has(.atempty) + .suggest { display: none; }
+
+/* ── v7.3 workout: one number to tap, one button to press ───────────── */
+/* progress: one short bar per exercise in the workout bar; the one you're on is chalk */
+.wbar { padding-bottom: 14px; }
+.wsegs { position: absolute; left: 22px; right: 22px; bottom: 6px; display: flex; gap: 4px; pointer-events: none; }
+.wsegs i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); position: relative; overflow: hidden; }
+.wsegs i::after { content: ""; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p)); background: var(--fresh); transition: transform .6s var(--out); }
+.wsegs i.on { background: rgba(245, 243, 238, .22); }
+.wsegs i.on::after { background: var(--chalk); }
+.exhead { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.exhead .nk { min-height: 0; }
+.more { width: 44px; height: 44px; margin: -8px -8px -8px 0; border-radius: 50%; display: grid; place-items: center; color: var(--fog); transition: background .2s, transform .2s var(--spring); }
+.more svg { width: 20px; height: 20px; }
+.more:active { background: rgba(255, 255, 255, .1); transform: scale(.9); }
+/* the number: weight × reps, stamped like plates. Tap either one. */
+.ex.now .goal { display: flex; align-items: flex-end; gap: 4px; margin: 14px 0 0; flex-wrap: nowrap; }
+.goal .gw, .goal .gr { position: relative; display: inline-flex; align-items: baseline; padding: 2px 4px 6px; margin: 0 -4px; border-radius: 16px; line-height: .9; transition: background .2s, transform .25s var(--spring); }
+.goal .gw .v { font-size: 64px; }
+.goal .gr .v { font-size: 64px; }
+.goal .v.ph { font-size: 40px; color: var(--dim); }
+.goal .gw small { font-size: 16px; color: var(--fog); font-weight: 650; font-stretch: 100%; margin-left: 4px; }
+.goal .gw::after, .goal .gr::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; border-radius: 1px; background: rgba(245, 243, 238, .22); transition: background .2s; }
+.goal .gw:active, .goal .gr:active { background: rgba(255, 255, 255, .08); transform: scale(.96); }
+.goal .gw:active::after, .goal .gr:active::after { background: var(--chalk); }
+.goal .gx { font: 700 30px/1 var(--font); color: var(--dim); padding: 0 6px 14px; }
+
+@media (max-width: 380px) { .goal .gw .v, .goal .gr .v { font-size: 54px; } }
+/* Atlas's line, under the plates */
+.atline { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; }
+.atline .breath { width: 20px; height: 20px; margin-top: 1px; }
+.atline p { font-size: 14.5px; line-height: 1.42; color: var(--fog); }
+.atline b { color: var(--chalk); font-weight: 650; }
+/* sets as tokens: logged ones show what you did, the next one glows */
+.toks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.tok { position: relative; min-width: 56px; height: 52px; padding: 0 14px; border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; color: var(--dim); background: var(--well); border: 1px solid rgba(255, 255, 255, .06); transition: background .3s, color .3s, border-color .3s, transform .25s var(--spring); }
+.tok small { font-size: 12px; opacity: .6; margin: 0 1px; }
+.tok svg { width: 20px; height: 20px; }
+.tok.cur { color: var(--chalk); border-color: rgba(245, 243, 238, .45); box-shadow: 0 0 0 4px rgba(245, 243, 238, .06), 0 0 22px -6px rgba(245, 243, 238, .5); }
+.tok.done { color: var(--slate); background: var(--chalk); border-color: transparent; }
+.tok.done.e-easy { box-shadow: inset 0 -3px 0 var(--fresh); }
+.tok.done.e-hard { box-shadow: inset 0 -3px 0 var(--steady); }
+.tok.done.e-max { box-shadow: inset 0 -3px 0 var(--drained); }
+.tok.pr { background: linear-gradient(135deg, #ffd88a, var(--steady)); }
+.tok em { position: absolute; top: -8px; right: -6px; font: 800 10px/1 var(--font); font-style: normal; padding: 3px 6px; border-radius: 999px; background: var(--slate); color: var(--steady); border: 1px solid var(--steady); }
+.tok:active { transform: scale(.93); }
+.tok.pop { animation: tokpop .55s var(--spring); }
+.tok.pop::before { content: ""; position: absolute; inset: -2px; border-radius: 18px; border: 2px solid var(--chalk); animation: ring .7s var(--out) forwards; pointer-events: none; }
+@keyframes tokpop { 0% { transform: scale(.82); } 55% { transform: scale(1.1); } }
+@keyframes ring { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
+/* exercise done: it folds away and the next one rises into place */
+.ex.now.leaving { animation: leave .38s var(--ease) forwards; }
+@keyframes leave { to { opacity: 0; transform: translateY(-14px) scale(.98); filter: blur(3px); } }
+.ex.now.arrive { animation: arrive2 .6s var(--out) both; }
+.ex.now.arrive .toks .tok { animation: arrive2 .5s var(--out) both; animation-delay: calc(.15s + var(--k) * 45ms); }
+@keyframes arrive2 { from { opacity: 0; transform: translateY(18px); } }
+/* the log button */
+.logbtn .lk small { display: block; font-size: 12.5px; font-weight: 600; opacity: .5; margin-top: 1px; text-align: left; }
+.logbtn .lk { text-align: left; line-height: 1.15; }
+.logbtn { transition: transform .18s var(--spring), box-shadow .2s; }
+.logbtn:active { transform: scale(.97); }
+/* tap-a-number sheet */
+.stepper.big { margin: 18px 0 8px; gap: 10px; }
+.stepper.big button { width: 72px; height: 72px; font-size: 32px; flex: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.dialv { font-size: 72px; line-height: 1; min-width: 180px; text-align: center; }
+.dialv small { font-size: 17px; color: var(--fog); font-weight: 650; font-stretch: 100%; margin-left: 4px; }
+.dialplates { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; }
+.dialpicks { justify-content: center; margin-top: 14px; }
+.dialpicks .chip { min-height: 48px; display: inline-flex; gap: 6px; align-items: center; }
+.dialpicks .chip b { font-size: 17px; }
+.dialpicks .chip[aria-pressed="true"] .fog { color: #4b5263; }
+.stepper button, .mini-step button, #rest [data-act=rest-adj] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sheetgoal { margin: 10px 0 4px; }
+.sheetgoal .gw .v, .sheetgoal .gr .v { font-size: 56px; }
+/* rest timer: Atlas says what to do next, and you can tag how the set felt */
+.rest { flex-wrap: wrap; row-gap: 0; }
+.ratlas { flex-basis: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s var(--out); }
+.ratlas > * { overflow: hidden; }
+.rest.talk .ratlas { grid-template-rows: 1fr; }
+.rnote { display: flex; gap: 10px; align-items: flex-start; padding: 12px 4px 2px; font-size: 14.5px; line-height: 1.4; }
+.rnote .breath { width: 18px; height: 18px; margin-top: 1px; }
+.rnote .use { display: inline; min-height: 0; height: auto; padding: 2px 10px; margin-left: 4px; border-radius: 999px; background: var(--chalk) !important; color: var(--slate); font-size: 13.5px; font-weight: 700; }
+.reff { display: flex; gap: 6px; padding: 10px 0 2px; }
+.reff button { flex: 1; min-width: 0; height: 40px !important; padding: 0 !important; font-size: 13.5px !important; font-weight: 600; color: var(--fog); }
+.reff button[aria-pressed="true"] { background: var(--chalk) !important; color: var(--slate); }
+.rest.go .rnote, .rest.go .reff button { color: var(--slate); }
+/* toasts that are good news get the fresh tint */
+.toast.up { color: var(--fresh); }
+@media (prefers-reduced-motion: reduce) { .tok.pop, .tok.pop::before, .ex.now.leaving, .ex.now.arrive, .ex.now.arrive .toks .tok { animation: none; } }
+.goal .gw, .goal .gr, .goal .gx { flex: none; }
+.ex.now .gm { margin: 8px 0 0; padding: 0; text-align: left; font-size: 14px; color: var(--fog); white-space: normal; }
+/* ── v7.3 Today ───────────────────────────────────── */
+.coachline.top { margin: 0 0 22px; padding: 14px 4px; border-top: 0; border-bottom: 0; }
+.coachline.top p { font-size: 16px; line-height: 1.42; text-wrap: pretty; }
+.coachline.top .breath { width: 26px; height: 26px; }
+body.enter #app > .coachline.top { animation: arrive 1s var(--out) both .3s; }
+.lifts .upd { font: 700 11.5px/1 var(--font); font-style: normal; color: var(--fresh); background: rgba(61, 219, 180, .14); padding: 3px 6px; border-radius: 999px; margin-right: 7px; vertical-align: 3px; font-stretch: 110%; }
+.lifts .upd.dn { color: var(--fog); background: rgba(255, 255, 255, .08); }
+.t-fresh { color: var(--fresh); } .t-steady { color: var(--steady); } .t-drained { color: var(--drained); }
+/* ── v7.3 Atlas replies: a text, then cards ────────── */
+.mb .pn { font-weight: 750; font-stretch: 118%; font-variant-numeric: tabular-nums; color: var(--chalk); white-space: nowrap; }
+.mb b .pn, .mb b { font-weight: 700; }
+.acards { display: grid; gap: 8px; margin-top: 12px; }
+.acard { padding: 14px 16px; border-radius: 22px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .09); animation: arrive2 .5s var(--out) both; }
+.acard:nth-child(2) { animation-delay: .08s; } .acard:nth-child(3) { animation-delay: .16s; } .acard:nth-child(4) { animation-delay: .24s; }
+.acard .ah { display: block; font-size: 15.5px; font-weight: 700; margin-bottom: 6px; }
+.acard p { font-size: 14.5px; color: var(--fog); line-height: 1.42; }
+.acard p + p, .acard dl + p, .acard ul + p { margin-top: 6px; }
+.acard ul { margin: 0; padding-left: 16px; font-size: 14.5px; }
+.stats { margin: 2px 0 6px; display: grid; }
+.stats div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--rule); font-size: 14.5px; }
+.stats div:first-child { border-top: 0; }
+.stats dt { color: var(--fog); } .stats dd { margin: 0; text-align: right; }
+.stats dd .pn { font-size: 16px; }
+.msg.at .mb > p:first-child { font-size: 16.5px; }
+.meaning { margin: 0 0 8px; border-top: 1px solid var(--rule); }
+.meaning div { padding: 14px 4px; border-bottom: 1px solid var(--rule); }
+.meaning dt { font-weight: 700; font-size: 17px; }
+.meaning dd { margin: 4px 0 0; color: var(--fog); font-size: 15px; line-height: 1.45; }
+.meaning dd b { color: var(--chalk); font-weight: 600; }

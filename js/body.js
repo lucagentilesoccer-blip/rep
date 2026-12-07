@@ -56,7 +56,7 @@ export function readiness(date = iso()) {
 }
 const hm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const delta = (v, b, u) => { const d = Math.round(v - b); return d === 0 ? "At your baseline" : `${d > 0 ? "+" : ""}${d} ${u} vs your normal`; };
-export { hm };
+export { hm, baseline };
 
 // ── Training load (session RPE × minutes) ────────────
 export function loadOn(date) {

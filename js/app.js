@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "7.2.0";
+const VERSION = "7.3.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -64,6 +64,7 @@ function route() {
   navDir = "";
 }
 const VIEWS = {}, after = {};
+let held = null; // the + or − button you're holding down (see keepHeld)
 // still = a background refresh (sync, Watch data, coming back to the app): swap the content in place,
 // without replaying count-ups, growing bars or chart traces, so it doesn't look like the app reloaded.
 let lastSig = "";
@@ -71,7 +72,7 @@ const sig = () => { const D = get(); return JSON.stringify([view, arg, iso(), D.
 function render(still = false) {
   const r = B.readiness(); setField(r ? BAND[r.key] : "none");
   app.classList.toggle("still", still);
-  app.innerHTML = (VIEWS[view] || VIEWS.today)(); after[view]?.(); if (!still) countUp(app);
+  keepHeld(app, () => (app.innerHTML = (VIEWS[view] || VIEWS.today)())); after[view]?.(); if (!still) countUp(app);
   lastSig = sig();
 }
 function softRefresh() {
@@ -123,7 +124,7 @@ function nodeHTML(n, date, ctx) {
     if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>`; }
     const w = ctx.w, mins = Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5);
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div>${mastHTML(w.title)}<p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(ctx.phase)}.</p>
-      <ul class="lifts">${w.ex.map((e, k) => `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>
+      <ul class="lifts">${w.ex.map((e, k) => { const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0; return `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`; }).join("")}</ul>
       ${w.notes.length ? `<div class="notes">${w.notes.map(noteHTML).join("")}</div>` : ""}
       <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
       <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>
@@ -165,6 +166,7 @@ VIEWS.today = () => {
   if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:14px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
   if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:14px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
   const S = day.lift ? P.sessions[day.lift] : null;
+  { const an = atlasNote("today"); x += `<a class="coachline top" href="#coach"><span class="breath" aria-hidden="true"></span><p>${esc(an ? an.body : atlasLine(r))}</p><span class="chev">${I.chev}</span></a>`; }
   const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
   x += timelineHTML(date, ctx);
 
@@ -172,13 +174,20 @@ VIEWS.today = () => {
   const RC2 = 2 * Math.PI * 19, arc = r ? RC2 * (1 - r.score / 100) : RC2;
   x += `<div class="vitals glass">
     <button data-act="${r ? "ready-detail" : "checkin-only"}" aria-label="${r ? `Readiness ${r.score}, ${esc(r.t)}` : "Check in"}"><span class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19" style="stroke:${r ? COL[BAND[r.key]] : "var(--dim)"};stroke-dasharray:${RC2.toFixed(1)};--off:${arc.toFixed(1)}"/></svg><b class="plate"${r ? ` data-count="${r.score}"` : ""}>${r ? r.score : "?"}</b></span><span class="k">${r ? esc(r.t) : "Check in"}</span></button>
-    <button data-act="health-edit"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">sleep</span></button>
-    <button data-act="health-edit"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">HRV</span></button>
+    <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">${sleepVs(h)}</span></button>
+    <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">${hrvVs(h, date)}</span></button>
     <button data-act="checkin-only"><b class="v plate">${ck ? ck.level : "—"}<small>/10</small></b><span class="k">sore</span></button></div>`;
-  const an = atlasNote("today");
-  x += `<a class="coachline" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(an ? an.body : atlasLine(r))}</p><span class="chev">${I.chev}</span></a>`;
   return x;
 };
+// HRV and sleep only mean something next to your own normal: "+9 vs normal" says more than "71"
+function hrvVs(h, date) {
+  if (!h.hrv) return "HRV"; const b = B.baseline("hrv", date); if (!b) return "HRV";
+  const d = Math.round(h.hrv - b), pct = d / b; return `<span class="${pct > 0.05 ? "t-fresh" : pct < -0.12 ? "t-drained" : pct < -0.05 ? "t-steady" : ""}">HRV ${d > 0 ? "+" : ""}${d}</span>`;
+}
+function sleepVs(h) {
+  if (!h.sleep) return "sleep"; const t = plan().rules.sleepTarget || 8, d = h.sleep / 60 - t;
+  return d >= -0.25 ? `<span class="t-fresh">sleep</span>` : `<span class="${d < -1 ? "t-drained" : "t-steady"}">${(-d).toFixed(1)}h short</span>`;
+}
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
   sheet(`<h2 style="font-size:28px;margin-bottom:4px">Other workouts</h2><p class="fog sm" style="margin-bottom:10px">Swap today's plan for something else. Your week adjusts around it.</p>
@@ -289,9 +298,9 @@ function startWorkout(key) {
 }
 
 // ── WORKOUT ──────────────────────────────────────────
-// One lift at a time. The exercise you're on fills the screen: today's weight in big plate numbers, the plates to
-// load drawn as plates, warm-ups you can tick, then your sets. Everything else waits in a short "Up next" list.
-// A big button at the bottom logs the next set in one tap; the rest timer takes its place while you rest.
+// One lift at a time, and as few buttons as possible. The exercise you're on fills the screen: today's weight × reps as
+// big plate numbers (tap either to change it), the plates to load, one line from Atlas, warm-ups, then a row of set
+// tokens. The big button at the bottom logs the next set. Everything else (add a set, swap, plates, how-to) is under •••.
 const setsDone = (a) => a.ex.reduce((t, e) => t + e.sets.filter((q) => q.done).length, 0);
 const setsAll = (a) => a.ex.reduce((t, e) => t + e.sets.length, 0);
 function focusIndex(a) {
@@ -303,52 +312,63 @@ function focusGroup(a, f) { if (f < 0) return []; if (a.ex[f].ss && a.ex[f + 1])
 // plates, drawn: each one is a slab with its weight stamped on it, heaviest first (that's the order you load them)
 const plateTone = (p) => ({ 45: "p45", 35: "p35", 25: "p25", 10: "p10", 5: "p5", 2.5: "p2" })[p] || "pX";
 const plateGlyphs = (side) => side.length ? `<span class="pgs">${side.map((p) => `<i class="pg ${plateTone(p)}">${p}</i>`).join("")}</span>` : `<span class="fog sm">Empty bar</span>`;
+const repsTxt = (e) => esc(String(e.reps).replace(/\s/g, ""));
+// what the next set of an exercise will be: what you set, else what you did on the set before, else Atlas's target
+function setPlan(e, j) {
+  const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
+  const ghost = s.ghost ? s.ghost.split("×") : [];
+  const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : "";
+  const r = s.r !== "" && s.r != null ? +s.r : ghost[1] ? +ghost[1] : L.topRep(e.reps) || "";
+  return { w, r };
+}
+// Atlas's own cues for today's lifts, written on your PC each morning (topic "lift": { "<exercise name>": "<cue>" })
+function liftCue(e) {
+  const n = atlasNote("lift"); if (!n) return "";
+  try { const m = JSON.parse(n.body); return m[e.name] || m[e.id] || ""; } catch { return ""; }
+}
 VIEWS.workout = () => {
   const a = get().active, f = focusIndex(a), group = focusGroup(a, f), done = setsDone(a), all = setsAll(a);
-  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span class="fog">${done} of ${all} sets</span></div></div><button class="btn chalk" data-act="w-finish">Finish</button><i class="wprog" style="--p:${all ? done / all : 0}" aria-hidden="true"></i></div>`;
+  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span class="fog">${done} of ${all} sets</span></div></div><button class="btn chalk" data-act="w-finish">Finish</button>
+    <span class="wsegs" aria-hidden="true">${a.ex.map((e, i) => { const d = e.sets.filter((q) => q.done).length; return `<i class="${group.includes(i) ? "on" : ""}" style="--p:${e.sets.length ? d / e.sets.length : 0}"></i>`; }).join("")}</span></div>`;
   if (f < 0) {
     x += `<section class="allset"><div class="nk">All sets logged</div>${mastHTML("Nice work.")}<p class="meta">${done} sets in ${mmss((Date.now() - a.startedAt) / 1000)}. Save it and Atlas will fold it into next time.</p><button class="btn chalk block" data-act="w-finish" style="margin-top:18px">Finish workout</button></section>`;
   } else {
     if (a.notes.length && done === 0) x += `<div class="list wnotes">${a.notes.map(noteHTML).join("")}</div>`;
-    x += group.map((i) => exHTML(a.ex[i], i, true)).join("");
+    x += group.map((i) => exHTML(a.ex[i], i)).join("");
   }
   const rest = a.ex.map((e, i) => ({ e, i })).filter(({ i }) => !group.includes(i));
   const next = rest.filter(({ e }) => !e.sets.every((q) => q.done)), fin = rest.filter(({ e }) => e.sets.every((q) => q.done));
-  if (next.length) x += `<div class="sec">Up next</div><div class="list upnext">${next.map(({ e, i }) => `<button class="r" data-act="focus" data-i="${i}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}${e.target ? `, ${e.target} lb` : ""}${e.sets.some((q) => q.done) ? `, ${e.sets.filter((q) => q.done).length} done` : ""}</span></span><span class="s">Start</span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
-  if (fin.length) x += `<div class="sec">Done</div><div class="list donelist">${fin.map(({ e, i }) => { const best = e.sets.filter((q) => q.w > 0).sort((p, q) => L.e1rm(+q.w, +q.r) - L.e1rm(+p.w, +p.r))[0]; return `<button class="r" data-act="focus" data-i="${i}"><span class="okdot">${I.check}</span><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length} sets${best ? `, best ${best.w}×${best.r}` : ""}${e.sets.some((q) => q.pr) ? ", new best" : ""}</span></span><span class="s">Edit</span></button>`; }).join("")}</div>`;
-  if (f >= 0) x += `<div class="stack"><button class="btn ghost block" data-act="w-finish">Finish early</button></div>`;
+  if (next.length) x += `<div class="sec">Up next</div><div class="list upnext">${next.map(({ e, i }) => `<button class="r" data-act="focus" data-i="${i}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length}×${repsTxt(e)}${e.target ? `, ${e.target} lb` : ""}${e.sets.some((q) => q.done) ? `, ${e.sets.filter((q) => q.done).length} done` : ""}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
+  if (fin.length) x += `<div class="sec">Done</div><div class="list donelist">${fin.map(({ e, i }) => { const best = e.sets.filter((q) => q.w > 0).sort((p, q) => L.e1rm(+q.w, +q.r) - L.e1rm(+p.w, +p.r))[0]; return `<button class="r" data-act="focus" data-i="${i}"><span class="okdot">${I.check}</span><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length} sets${best ? `, best ${best.w}×${best.r}` : ""}${e.sets.some((q) => q.pr) ? ", new best" : ""}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")}</div>`;
   x += `<div style="height:150px"></div>`;
   return x;
 };
-// set power: how this set compares with your usual best on the lift (fills to the mark at 100%, past it when you beat it)
 const EFF = [["easy", "Easy"], ["solid", "Solid"], ["hard", "Hard"], ["max", "All-out"]];
-function powerOf(e, s) { return e.typ && +s.w > 0 && +s.r > 0 ? L.e1rm(+s.w, +s.r) / e.typ : null; }
-function powerHTML(e, s) { const p = powerOf(e, s); return e.typ ? `<div class="pw ${p == null ? "" : p > 1.02 ? "beat" : p >= 0.98 ? "match" : ""}" aria-hidden="true"><i style="width:${p == null ? 0 : Math.min(100, (p / 1.15) * 100)}%"></i></div>` : ""; }
-function updPower(row) {
-  const e = get().active.ex[+row.dataset.i], s = e.sets[+row.dataset.j], bar = row.parentElement.querySelector(".pw"); if (!bar) return;
-  bar.outerHTML = powerHTML(e, s);
-}
 function exHTML(e, i) {
-  const a = get().active, cur = e.sets.findIndex((q) => !q.done);
-  const tw = +e.sets[cur]?.w || e.target || 0;
+  const a = get().active, cur = e.sets.findIndex((q) => !q.done), sp = cur >= 0 ? setPlan(e, cur) : { w: e.target || "", r: "" };
+  const tw = +sp.w || 0, simple = e.log === false;
   const pm = e.bar && tw ? B.plateMath(tw) : null;
   const wu = e.bar && tw && !e.sets.some((q) => q.done) ? B.warmups(tw) : [], wd = (a.wu || {})[i] || [];
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
-  const rows = e.sets.map((s, j) => `<div class="slot ${s.done ? "done" : ""} ${j === cur ? "cur" : ""}" data-i="${i}" data-j="${j}"><div class="ok" aria-hidden="true">${I.check}</div><div class="del" aria-hidden="true">Delete</div><div class="slot-in">${e.log === false
-    ? `<div class="set simple ${s.done ? "done" : ""}" data-i="${i}" data-j="${j}"><span class="n">${j + 1}</span><span class="lbl">${esc(e.reps)}</span><button class="tick" data-act="tick" aria-label="Set ${j + 1} done">${I.check}</button></div>`
-    : `<div class="set ${s.done ? "done" : ""} ${s.pr ? "pr" : ""}" data-i="${i}" data-j="${j}"><span class="n">${s.pr ? "PR" : j + 1}</span><input inputmode="decimal" placeholder="${esc(s.ghost ? s.ghost.split("×")[0] : e.target || "lb")}" value="${esc(s.w)}" data-f="w" aria-label="Set ${j + 1} weight"><span class="x">×</span><input inputmode="numeric" placeholder="${esc(s.ghost ? s.ghost.split("×")[1] : L.topRep(e.reps) || "reps")}" value="${esc(s.r)}" data-f="r" aria-label="Set ${j + 1} reps"><button class="tick" data-act="tick" aria-label="Set ${j + 1} done">${I.check}</button></div>${powerHTML(e, s)}
-      <div class="eff" role="group" aria-label="How hard was set ${j + 1}"><div>${EFF.map(([k, n]) => `<button data-act="eff" data-v="${k}" aria-pressed="${s.rpe === k}">${n}</button>`).join("")}</div></div>`}</div></div>`).join("");
   const last = e.prev ? e.prev.sets.map((q) => `${q.w || "BW"}×${q.r}`).join(", ") : "";
+  const cue = liftCue(e), why = [e.why, cue].filter(Boolean).join(" ");
+  // the number you tap: weight and reps for the set you're on
+  const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
+    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="Weight ${tw || "not set"} lb, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">Weight</span>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+</div><div class="gm">${cur >= 0 ? `Set ${cur + 1} of ${e.sets.length}. ` : ""}Aim for ${repsTxt(e)} reps${e.rest ? `, then ${mmss(e.rest)} rest` : ""}.</div>`;
+  const tokens = e.sets.map((s, j) => {
+    const st = s.done ? "done" : j === cur ? "cur" : "";
+    const lab = s.done ? (simple ? I.check : `${s.w ? `${s.w}<small>×</small>` : ""}${s.r}`) : simple ? j + 1 : `${j + 1}`;
+    return `<button class="tok plate ${st} ${s.pr ? "pr" : ""} ${s.rpe ? `e-${s.rpe}` : ""}" data-act="set-tap" data-i="${i}" data-j="${j}" style="--k:${j}" aria-label="Set ${j + 1}${s.done ? `, ${s.w} by ${s.r}, done` : ""}">${s.pr ? `<em>PR</em>` : ""}${lab}</button>`;
+  }).join("");
   return `<section class="ex now ${ssTop ? "ss-top" : ""} ${ssBot ? "ss-bot" : ""}" id="ex${i}">
-    <div class="nk">${ssTop || ssBot ? `<span class="sstag">Superset, alternate sets</span>` : `Exercise ${i + 1} of ${a.ex.length}`}</div>
+    <div class="exhead"><div class="nk">${ssTop || ssBot ? `<span class="sstag">Superset, alternate sets</span>` : `Exercise ${i + 1} of ${a.ex.length}`}</div><button class="more" data-act="ex-more" data-i="${i}" aria-label="More for ${esc(e.name)}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
     <h3 class="exname"><button data-act="ex-info" data-v="${esc(e.id)}">${esc(e.name)}</button></h3>
-    <div class="goal"><span class="gw plate">${tw ? `${tw}<small>lb</small>` : e.log === false ? "" : `<small>Pick a weight</small>`}</span><span class="gr plate">${e.sets.length}<small>×</small>${esc(String(e.reps).replace(/\s/g, ""))}</span>${e.rest ? `<span class="gt">${mmss(e.rest)} rest</span>` : ""}</div>
+    ${nums}
     ${pm ? `<button class="loadrow" data-act="plates" data-v="${tw}" aria-label="Plates for ${tw} lb">${plateGlyphs(pm.side)}<span class="grow">${pm.side.length ? "each side" : ""}${pm.exact ? "" : `<br><span class="warnline">Closest you can load is ${pm.lower} lb</span>`}</span><span class="chev">${I.chev}</span></button>` : ""}
-    ${last || e.why || e.note ? `<div class="ctx">${last ? `<p>Last time <b>${last}</b></p>` : ""}${e.why ? `<p>${esc(e.why)}</p>` : ""}${e.note ? `<p>${esc(e.note)}</p>` : ""}</div>` : ""}
+    ${last || why || e.note ? `<div class="atline"><span class="breath" aria-hidden="true"></span><p>${last ? `Last time <b>${last}</b>. ` : ""}${esc(why)}${e.note ? ` ${esc(e.note)}` : ""}</p></div>` : ""}
     ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}
-    <div class="sets">${rows}</div>
-    ${!get().settings.swipeHint && !e.sets.some((q) => q.done) ? `<p class="hint">Swipe a set right to tick it, or left to remove it.</p>` : ""}
-    <div class="ex-foot"><button data-act="set-add" data-i="${i}">Add set</button>${e.bar ? `<button data-act="plates" data-v="${tw || get().settings.bar}">Plates</button>` : ""}${e.alts?.length ? `<button data-act="swap" data-i="${i}">Swap exercise</button>` : ""}</div></section>`;
+    <div class="toks" role="group" aria-label="Sets">${tokens}</div></section>`;
 }
 // the big log button: the next set in the group you're on, with what will be logged
 const logDock = document.createElement("div"); logDock.id = "logdock"; document.body.append(logDock);
@@ -358,61 +378,140 @@ function nextSet() {
   // in a superset, whichever exercise is behind goes next
   const i = g.reduce((b, k) => (a.ex[k].sets.filter((q) => q.done).length < a.ex[b].sets.filter((q) => q.done).length ? k : b), g[0]);
   const e = a.ex[i], j = e.sets.findIndex((q) => !q.done); if (j < 0) return null;
-  const s = e.sets[j], w = s.w !== "" && s.w != null ? s.w : e.target || (s.ghost ? s.ghost.split("×")[0] : ""), r = s.r !== "" && s.r != null ? s.r : (s.ghost ? s.ghost.split("×")[1] : L.topRep(e.reps));
-  return { i, j, e, w, r };
+  return { i, j, e, ...setPlan(e, j) };
 }
 function updDock() {
-  // the set you're on gets the bright outline
-  const a = get().active;
-  if (a && view === "workout") document.querySelectorAll(".ex.now").forEach((sec) => { const i = +sec.id.slice(2), cur = a.ex[i]?.sets.findIndex((q) => !q.done); sec.querySelectorAll(".slot").forEach((sl) => sl.classList.toggle("cur", +sl.dataset.j === cur)); });
   const n = nextSet();
   logDock.classList.toggle("on", !!n);
   if (!n) return;
-  const needW = n.e.log !== false && !n.w && n.w !== 0;
-  logDock.innerHTML = needW ? `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Set ${n.j + 1}: enter the weight</span><span class="lv plate"><small>lb</small></span></button>`
-    : `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Log set ${n.j + 1} of ${n.e.sets.length}</span><span class="lv plate">${n.e.log === false ? esc(n.e.reps) : `${n.w}<small> × </small>${n.r || "—"}`}</span></button>`;
+  const needW = n.e.log !== false && n.w === "";
+  logDock.innerHTML = needW ? `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Set ${n.j + 1}: pick a weight</span><span class="lv plate"><small>lb</small></span></button>`
+    : `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Log set ${n.j + 1}<small>of ${n.e.sets.length}</small></span><span class="lv plate">${n.e.log === false ? repsTxt(n.e) : `${n.w || "BW"}<small> × </small>${n.r || "?"}`}</span></button>`;
 }
 logDock.addEventListener("click", () => {
   const n = nextSet(); if (!n) return;
-  if (n.e.log !== false && !n.w && n.w !== 0) { const inp = $(`#ex${n.i} .set[data-j="${n.j}"] input[data-f=w]`); inp?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); inp?.focus(); return; }
-  const btn = $(`#ex${n.i} .set[data-j="${n.j}"] [data-act=tick]`);
-  if (btn) { btn.closest(".slot")?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); tick(btn); }
+  if (n.e.log !== false && n.w === "") return dialSheet(n.i, n.j, "w");
+  logSet(n.i, n.j);
 });
 let clockT;
 after.workout = () => { updDock(); clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"); if (!c || !get().active) return clearInterval(clockT); c.textContent = mmss((Date.now() - get().active.startedAt) / 1000); }, 1000); };
-function tick(el) {
-  const row = el.closest(".set"), i = +row.dataset.i, j = +row.dataset.j, a = get().active, e = a.ex[i], s = e.sets[j], card = $(`#ex${i}`);
-  s.done = !s.done;
-  if (s.done && e.log !== false) {
-    const [wIn, rIn] = row.querySelectorAll("input");
-    if (s.w === "" || s.w == null) { s.w = +wIn.placeholder || 0; wIn.value = s.w || ""; }
-    if (s.r === "" || s.r == null) { s.r = +rIn.placeholder || 0; rIn.value = s.r || ""; }
-    const nx = e.sets[j + 1]; if (nx && !nx.done && (nx.w === "" || nx.w == null)) { nx.w = s.w; const ni = $(`#ex${i} .set[data-j="${j + 1}"] input`); if (ni) { ni.value = s.w || ""; updPower(ni.closest(".set")); } }
+// how this set compares with the same set last time, in a few words
+function setDelta(e, j, s) {
+  const p = e.prev?.sets?.[j] || e.prev?.sets?.at(-1); if (!p || e.log === false) return "";
+  const dw = (+s.w || 0) - (+p.w || 0), dr = (+s.r || 0) - (+p.r || 0);
+  if (dw > 0) return `+${dw} lb on last time`;
+  if (dw < 0) return dr > 0 ? `${dr} more rep${dr > 1 ? "s" : ""} at ${-dw} lb lighter` : `${-dw} lb lighter than last time`;
+  if (dr > 0) return `${dr} more rep${dr > 1 ? "s" : ""} than last time`;
+  if (dr < 0) return `${-dr} rep${dr < -1 ? "s" : ""} short of last time`;
+  return "Matched last time";
+}
+// Atlas's note for the rest timer: what to do with the next set, given what you just did and how it felt
+function restNote(i, j) {
+  const a = get().active, e = a.ex[i], s = e.sets[j], nx = e.sets.findIndex((q) => !q.done);
+  if (!s) return { t: "" };
+  if (nx < 0) { const n2 = a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done)); return { t: n2 ? `${e.name} done. Next up is ${n2.name}${n2.target ? ` at ${n2.target} lb` : ""}.` : "That's the last set. Finish when you're ready." }; }
+  if (e.log === false) return { t: `Set ${nx + 1} of ${e.sets.length} next.` };
+  const lo = L.lowRep(e.reps), hi = L.topRep(e.reps), w = +s.w || 0, r = +s.r || 0, up = w ? L.stepW(e, w, 1) : 0, down = w ? L.stepW(e, w, -1) : 0;
+  if (s.rpe === "max" || (lo && r < lo)) return { t: `${r < lo ? `Under ${lo} reps` : "That was all-out"}. Drop to ${down} lb for the next set so the reps stay clean.`, w: down !== w ? down : null };
+  if (hi && r >= hi && s.rpe === "easy" && up !== w) return { t: `Top of the range and it felt easy. Try ${up} lb for the next set.`, w: up };
+  if (hi && r > hi + 1 && up !== w) return { t: `${r} reps is past the range. ${up} lb next set will keep you in it.`, w: up };
+  if (s.rpe === "hard") return { t: `Hard is right where you want it. Same ${w} lb, aim for ${Math.max(lo || 1, r - 1)} or more.` };
+  return { t: `Next: ${w ? `${w} × ` : ""}${r}. ${hi && r >= hi ? "You're at the top of the range." : "Same again."}` };
+}
+function logSet(i, j) {
+  const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
+  if (e.log !== false) { const sp = setPlan(e, j); s.w = sp.w === "" ? 0 : sp.w; s.r = sp.r === "" ? 0 : sp.r; }
+  s.done = true; s.at = Date.now();
+  // carry the weight forward to the next sets you haven't touched
+  if (e.log !== false) e.sets.slice(j + 1).forEach((q) => { if (!q.done && (q.w === "" || q.w == null)) q.w = s.w; });
+  let pr = false;
+  if (e.log !== false && s.w > 0) {
     const prior = L.exerciseHistory(e.id).filter((h) => h.date < a.date).map((h) => h.e1rm);
     const sessionBest = Math.max(0, ...e.sets.filter((q, k) => q.done && k !== j && q.w > 0).map((q) => L.e1rm(+q.w, +q.r)));
-    const me = s.w > 0 ? L.e1rm(+s.w, +s.r) : 0;
-    if (prior.length && me > Math.max(...prior) + 0.5 && me > sessionBest) { s.pr = true; row.classList.add("pr"); row.querySelector(".n").textContent = "PR"; card.classList.remove("sheen"); void card.offsetWidth; card.classList.add("sheen"); toast(`New best on ${e.name}: ${s.w} × ${s.r}`, "pr"); }
-  } else if (!s.done) { s.pr = false; row.classList.remove("pr"); row.querySelector(".n").textContent = j + 1; }
-  if (e.log !== false) updPower(row);
-  row.closest(".slot")?.classList.toggle("done", s.done);
-  row.classList.toggle("done", s.done); row.classList.remove("pop"); void row.offsetWidth; if (s.done) row.classList.add("pop");
-  const all = e.sets.every((q) => q.done);
-  save();
-  if (s.done) haptic();
-  const partner = e.ss ? a.ex[i + 1] : null;
-  if (s.done && partner && partner.sets[j] && !partner.sets[j].done) { stopRest(); toast(`Now ${partner.name}`); setTimeout(() => $(`#ex${i + 1} .set[data-j="${j}"]`)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" }), 250); return; }
-  if (s.done && a.ex[i - 1]?.ss && !all) { startRest(e.rest || 90, `Next round: ${a.ex[i - 1].name}`); setTimeout(() => $(`#ex${i - 1} .set[data-j="${j + 1}"]`)?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" }), 250); return; }
-  if (s.done) {
-    const lastSet = i === a.ex.length - 1 && all;
-    if (e.rest && !lastSet) startRest(e.rest, all ? `Next: ${a.ex[i + 1]?.name || "done"}` : `Set ${j + 2} of ${e.sets.length} next`);
-    if (all) setTimeout(() => { a.focus = null; save(); render(); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }, 650);
-  } else stopRest();
-  updDock();
+    const me = L.e1rm(+s.w, +s.r);
+    if (prior.length && me > Math.max(...prior) + 0.5 && me > sessionBest) { s.pr = pr = true; }
+  }
+  save(); haptic();
+  a.justDone = `${i}:${j}`;
+  const all = e.sets.every((q) => q.done), partner = e.ss ? a.ex[i + 1] : null;
+  const d = setDelta(e, j, s);
+  if (pr) toast(`New best on ${e.name}: ${s.w} × ${s.r}`, "pr"); else if (d) toast(d, d.startsWith("+") || d.includes("more") ? "up" : "");
+  if (partner && partner.sets[j] && !partner.sets[j].done) { stopRest(); if (!pr) toast(`Now ${partner.name}`); }
+  else if (a.ex[i - 1]?.ss && !all) startRest(e.rest || 90, `Next round: ${a.ex[i - 1].name}`, i, j);
+  else if (!(i === a.ex.length - 1 && all) && e.rest) startRest(e.rest, all ? `Next: ${a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done))?.name || "done"}` : `Set ${j + 2} of ${e.sets.length} next`, i, j);
+  wRender();
+  if (pr) { const c = $(`#ex${i}`); c?.classList.add("sheen"); }
+  // finished this exercise: fold it away and bring the next one up
+  if (all && !partner) setTimeout(() => { if (view !== "workout") return; $(`#ex${i}`)?.classList.add("leaving"); setTimeout(() => { a.focus = null; save(); wRender(true); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }, calm() ? 0 : 380); }, 700);
 }
-app.addEventListener("input", (ev) => {
-  const t = ev.target;
-  if (t.dataset.f && view === "workout") { const row = t.closest(".set"); const s = get().active.ex[+row.dataset.i].sets[+row.dataset.j]; s[t.dataset.f] = t.value === "" ? "" : +t.value; updPower(row); updDock(); saveSoon(); }
-});
+function unlogSet(i, j) { const s = get().active.ex[i].sets[j]; s.done = false; s.pr = false; delete s.rpe; save(); stopRest(); wRender(); }
+// re-draw the workout in place (no page entrance), then let the set you just logged pop
+function wRender(fresh = false) {
+  keepScroll(render);
+  const a = get().active; if (!a) return;
+  if (fresh) app.querySelector(".ex.now")?.classList.add("arrive");
+  if (a.justDone) { const [i, j] = a.justDone.split(":"); app.querySelector(`.tok[data-i="${i}"][data-j="${j}"]`)?.classList.add("pop"); a.justDone = null; }
+}
+// tap a number to change it: big number, − and + that step through weights you can load, and a few one-tap picks
+let dial = null;
+function dialSheet(i, j, f) {
+  const e = get().active.ex[i], sp = setPlan(e, j), s = e.sets[j];
+  dial = { i, j, f, v: f === "w" ? (s.done ? +s.w : +sp.w || e.target || (e.bar ? get().settings.bar : 0)) : (s.done ? +s.r : +sp.r || L.topRep(e.reps) || 8) };
+  sheet(`<div id="dialBody">${dialHTML()}</div>`);
+}
+function dialHTML() {
+  const { i, j, f, v } = dial, e = get().active.ex[i], s = e.sets[j];
+  let picks = [];
+  if (f === "w") { const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : null; picks = [[e.target, "Today"], [lastTop, "Last time"], [e.target ? L.stepW(e, e.target, -1) : null, "Lighter"], [e.target ? L.stepW(e, e.target, 1) : null, "Heavier"]]; }
+  else { const lo = L.lowRep(e.reps), hi = L.topRep(e.reps); for (let r = lo; r <= hi && picks.length < 6; r++) if (r > 0) picks.push([r, ""]); }
+  picks = picks.filter(([p], k, arr) => p != null && p !== "" && arr.findIndex(([q]) => q === p) === k);
+  const pm = f === "w" && e.bar && v ? B.plateMath(v) : null;
+  return `<div class="nk" style="text-align:center">${esc(e.name)}, set ${j + 1}${s.done ? ", logged" : ""}</div>
+    <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${v}<small>${f === "w" ? "lb" : "reps"}</small></span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
+    ${pm ? `<div class="dialplates">${plateGlyphs(pm.side)}<span class="fog sm">${pm.side.length ? "each side" : ""}</span></div>` : ""}
+    ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${p}</b></button>`).join("")}</div>` : ""}
+    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done ? " for the rest" : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
+}
+function dialAdj(dir) {
+  const e = get().active.ex[dial.i];
+  dial.v = dial.f === "w" ? L.stepW(e, dial.v, dir) : Math.max(0, Math.min(50, dial.v + dir));
+  reSheet("#dialBody", dialHTML());
+}
+function dialOk() {
+  const { i, j, f, v } = dial, e = get().active.ex[i], s = e.sets[j];
+  if (f === "w") { s.w = v; if (!s.done) e.sets.slice(j + 1).forEach((q) => { if (!q.done) q.w = v; }); }
+  else s.r = v;
+  if (s.done && e.log !== false) { s.pr = false; }
+  save(); closeSheet(); wRender(); haptic();
+}
+// tap a set token: the next one logs from the button, a logged one opens to edit, undo or delete
+function setSheet(i, j) {
+  const e = get().active.ex[i], s = e.sets[j];
+  if (!s.done) {
+    get().active.focus = i;
+    return sheet(`<div class="nk">${esc(e.name)}</div><h2 style="font-size:28px;margin:2px 0 6px">Set ${j + 1}</h2><p class="fog sm">Not logged yet. Use the button at the bottom when you've done it.</p>
+      <div class="stack">${e.sets.length > 1 ? `<button class="btn block" data-act="set-del" data-i="${i}" data-j="${j}">Remove this set</button>` : ""}<button class="btn ghost block" data-act="close">Close</button></div>`);
+  }
+  sheet(`<div class="nk">${esc(e.name)}, set ${j + 1}</div>
+    ${e.log === false ? `<h2 style="font-size:30px;margin:4px 0 6px">Done</h2>` : `<div class="goal sheetgoal"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${j}" data-f="w"><span class="v">${s.w || "BW"}</span>${s.w ? "<small>lb</small>" : ""}</button><span class="gx">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${j}" data-f="r"><span class="v">${s.r}</span></button></div>
+    <p class="fog sm">${esc(setDelta(e, j, s) || "Tap a number to fix it.")}</p>
+    <div class="sec" style="margin-top:20px">How did it feel?</div><div class="seg glass pill" role="group">${EFF.map(([k, n]) => `<button data-act="eff" data-i="${i}" data-j="${j}" data-v="${k}" aria-pressed="${s.rpe === k}">${n}</button>`).join("")}</div>`}
+    <div class="stack"><button class="btn block" data-act="set-undo" data-i="${i}" data-j="${j}">Mark as not done</button>${e.sets.length > 1 ? `<button class="btn danger block" data-act="set-del" data-i="${i}" data-j="${j}">Delete set</button>` : ""}<button class="btn ghost block" data-act="close">Close</button></div>`);
+}
+// everything that isn't logging lives here
+function exMore(i) {
+  const e = get().active.ex[i], tw = e.target || setPlan(e, Math.max(0, e.sets.findIndex((q) => !q.done))).w;
+  const row = (act, t, s, extra = "") => `<button class="r" data-act="${act}" data-i="${i}" ${extra}><span class="grow"><span class="t">${t}</span>${s ? `<br><span class="s">${s}</span>` : ""}</span><span class="chev">${I.chev}</span></button>`;
+  sheet(`<div class="nk">Exercise ${i + 1}</div><h2 style="font-size:28px;margin:2px 0 14px">${esc(e.name)}</h2><div class="list">
+    ${row("set-add", "Add a set", `${e.sets.length} now`)}
+    ${e.sets.length > 1 && !e.sets.at(-1).done ? row("set-pop", "Remove a set", `Leaves ${e.sets.length - 1}`) : ""}
+    ${e.bar ? row("plates", "Plate calculator", "", `data-v="${tw || get().settings.bar}"`) : ""}
+    ${e.alts?.length || e.orig ? row("swap", "Swap exercise", "Same muscles, different movement") : ""}
+    ${row("ex-info", "How to do it", "", `data-v="${esc(e.id)}"`)}
+    ${row("ex-skip", "Skip for today", "Moves on to the next one")}</div>
+    <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
+}
+
 let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 300); };
 
 function swapSheet(i) {
@@ -472,10 +571,19 @@ function saveWorkout() {
 }
 
 // ── REST TIMER ───────────────────────────────────────
-const rest = { end: 0, total: 0, fired: false, t: null }, RC = 2 * Math.PI * 27;
-function startRest(sec, label) {
-  unlockAudio(); Object.assign(rest, { end: Date.now() + sec * 1000, total: sec, fired: false });
-  $("#restLab").textContent = label; $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
+const rest = { end: 0, total: 0, fired: false, t: null, last: null }, RC = 2 * Math.PI * 27;
+// while you rest, Atlas says what to do with the next set, and you can tag how the last one felt
+function restFill() {
+  const box = $("#restAtlas"), r = rest.last, a = get().active; if (!box) return;
+  if (!r || !a || !a.ex[r.i]) { box.innerHTML = ""; $("#rest").classList.remove("talk"); return; }
+  const e = a.ex[r.i], s = e.sets[r.j], n = restNote(r.i, r.j), nx = e.sets.find((q) => !q.done);
+  $("#rest").classList.add("talk");
+  box.innerHTML = `<p class="rnote"><span class="breath" aria-hidden="true"></span><span>${esc(n.t)}${n.w && nx && +nx.w !== n.w ? ` <button class="use" data-act="rest-use" data-v="${n.w}">Use ${n.w}</button>` : ""}</span></p>
+    ${e.log !== false && s ? `<div class="reff" role="group" aria-label="How did set ${r.j + 1} feel">${EFF.map(([k, l]) => `<button data-act="rest-eff" data-v="${k}" aria-pressed="${s.rpe === k}">${l}</button>`).join("")}</div>` : ""}`;
+}
+function startRest(sec, label, i, j) {
+  unlockAudio(); Object.assign(rest, { end: Date.now() + sec * 1000, total: sec, fired: false, last: i == null ? null : { i, j } });
+  $("#restLab").textContent = label; restFill(); $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
   clearInterval(rest.t); rest.t = setInterval(restTick, 200); restTick();
 }
 function restTick() {
@@ -484,7 +592,7 @@ function restTick() {
   $("#restArc").style.strokeDashoffset = RC * Math.max(0, Math.min(1, 1 - left / rest.total));
   if (left <= 0 && !rest.fired) { rest.fired = true; $("#rest").classList.add("go"); beep(); haptic(); setTimeout(haptic, 180); setTimeout(() => { if (rest.fired) stopRest(); }, 8000); }
 }
-function stopRest() { clearInterval(rest.t); $("#rest").classList.remove("on", "go"); rest.fired = false; document.body.classList.remove("resting"); }
+function stopRest() { clearInterval(rest.t); $("#rest").classList.remove("on", "go", "talk"); rest.fired = false; document.body.classList.remove("resting"); }
 let actx;
 function unlockAudio() { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch {} }
 function beep() {
@@ -727,8 +835,27 @@ function atlasNote(topic) {
   return n && Date.now() - new Date(n.at).getTime() < 36 * 3600e3 ? n : null;
 }
 const atlasStrip = (topic) => { const n = atlasNote(topic); return n ? `<a class="coachline small" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(n.body)}</p></a>` : ""; };
-// light formatting for Atlas replies: paragraphs, bullet lines and **bold**
-const fmtMsg = (t) => esc(t).split(/\n{2,}/).map((p) => (/^\s*[-•] /m.test(p) ? `<ul>${p.split("\n").map((l) => l.replace(/^\s*[-•] /, "")).filter(Boolean).map((l) => `<li>${l}</li>`).join("")}</ul>` : `<p>${p.replace(/\n/g, "<br>")}</p>`)).join("").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+// Atlas replies: the short answer reads like a text; anything with "## " sections becomes cards.
+// Inside a card, "- Label: value" lines become stat rows, and weights, reps and times are set in plate numbers.
+const numHi = (h) => h.replace(/(\d+(?:\.\d+)?\s?[×x]\s?\d+(?:,\s?\d+)*)|(\d+(?:\.\d+)?)\s?(lb|reps?|ms|bpm|min|h)\b/g, (m) => `<span class="pn">${m}</span>`);
+const inl = (t) => numHi(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+function linesHTML(p) {
+  // runs of "- " lines become a list (or stat rows when every line is "Label: value"); other lines are paragraphs
+  const out = [], bullet = (l) => /^\s*[-•] /.test(l); let run = [];
+  const flush = () => {
+    if (!run.length) return; const items = run.map((l) => l.replace(/^\s*[-•] /, "")); run = [];
+    if (items.every((l) => /^[^:]{1,32}:\s/.test(l.replace(/\*\*/g, "")))) out.push(`<dl class="stats">${items.map((l) => { const c = l.replace(/\*\*/g, ""), k = c.indexOf(":"); return `<div><dt>${inl(c.slice(0, k))}</dt><dd>${inl(c.slice(k + 1).trim())}</dd></div>`; }).join("")}</dl>`);
+    else out.push(`<ul>${items.map((l) => `<li>${inl(l)}</li>`).join("")}</ul>`);
+  };
+  for (const l of p.split("\n").filter((x) => x.trim())) { if (bullet(l)) run.push(l); else { flush(); out.push(`<p>${inl(l)}</p>`); } }
+  flush(); return out.join("");
+}
+const fmtMsg = (t) => {
+  const parts = esc(t).split(/^#{2,3}\s+/m), lead = parts.shift();
+  const body = lead.split(/\n{2,}/).filter((p) => p.trim()).map(linesHTML).join("");
+  const cards = parts.map((sec) => { const nl = sec.indexOf("\n"), title = nl < 0 ? sec : sec.slice(0, nl), rest = nl < 0 ? "" : sec.slice(nl + 1); return `<div class="acard"><b class="ah">${inl(title.trim())}</b>${rest.split(/\n{2,}/).filter((p) => p.trim()).map(linesHTML).join("")}</div>`; }).join("");
+  return body + (cards ? `<div class="acards">${cards}</div>` : "");
+};
 function actionHTML(m, a, i) {
   const k = `${m.id}:${i}`, done = (get().atlasApplied || {})[k];
   const what = a.type === "tweak" ? (a.changes || []).map((c) => c.drop ? `Skip ${c.ex}` : c.swap ? `${c.ex} → ${c.swap}` : `${c.ex}: ${[c.sets ? `${c.sets} sets` : "", c.weight ? `${c.weight} lb` : ""].filter(Boolean).join(", ")}`).join("<br>")
@@ -999,7 +1126,15 @@ VIEWS.watch = () => {
   const copyRow = (label, val) => `<div class="fld" style="display:block"><div class="xs fog">${label}</div><div class="row" style="margin-top:4px"><code class="grow" style="font:12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all">${esc(val)}</code><button class="chip" style="min-height:36px" data-act="copy" data-v="${esc(val)}">Copy</button></div></div>`;
   const step = (n, t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch auto-sync</h1>
-    <p class="fog" style="margin:0 4px 14px">An iPhone Shortcuts automation reads last night's sleep, HRV and resting heart rate from Apple Health every morning and sends them to your database. It runs by itself with no taps, and Rep picks it up the next time you open it.</p>
+    <p class="fog" style="margin:0 4px 14px">Wear your Watch to bed. Each morning an iPhone Shortcuts automation sends last night's numbers to Rep, with no taps. Rep then sets today's readiness, and readiness decides how hard today's workout is.</p>
+    <div class="sec">What the numbers mean for you</div>
+    <dl class="meaning">
+      <div><dt>HRV</dt><dd><b>How recovered your nervous system is.</b> The number by itself means nothing, since everyone's is different. What matters is today against your own last 3 weeks, so Rep shows it as "+7" or "−9" vs your normal. Above normal: push. Well below for 2 or more days: back off and sleep.</dd></div>
+      <div><dt>Resting heart rate</dt><dd><b>Stress and fatigue.</b> 5 or more beats above your normal usually means you're run down, getting sick or under-slept. Rep lowers readiness when it creeps up.</dd></div>
+      <div><dt>Sleep</dt><dd><b>The biggest one for muscle.</b> Rep compares it with your target of ${plan().rules.sleepTarget || 8.5} hours. Short nights cost reps and slow recovery.</dd></div>
+      <div><dt>What Rep does with it</dt><dd>Ready to push: top of your rep ranges. Train steady: the plan as written. Recover first: half sets and no PR attempts. Atlas reads the same numbers for its notes.</dd></div>
+    </dl>
+    <p class="xs dim" style="margin:8px 4px 0">The "vs your normal" comparisons start after 3 nights and get sharper over 3 weeks.</p>
     ${k ? "" : `<div style="margin-bottom:12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
     <div class="sec">You'll paste these into the shortcut</div><div class="list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
     <div class="sec">Build the shortcut</div><ol class="steps">
@@ -1123,7 +1258,13 @@ function confirmSheet(title, body, ok, fn, danger = true) {
 let toastT;
 function toast(msg, kind = "") { const t = $("#toast"); t.textContent = msg; t.className = `toast glass pill on ${kind}`; clearTimeout(toastT); toastT = setTimeout(() => (t.className = "toast glass pill"), kind === "pr" ? 3200 : 2200); }
 function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
-const reSheet = (id, html) => { const b = $(id); if (b) b.innerHTML = html; };
+// The real cause of runaway + and −: redrawing swapped out the button under your finger, so iOS sent "finger lifted"
+// to a button that no longer existed and the hold never heard it. keepHeld puts the very same button back.
+function keepHeld(root, fn) {
+  const keep = held && root.contains(held.el) ? held.el : null; fn();
+  if (keep) { const twin = root.querySelector(held.sel); if (twin && twin !== keep) twin.replaceWith(keep); else if (!twin) stopHold(); }
+}
+const reSheet = (id, html) => { const b = $(id); if (b) keepHeld(b, () => (b.innerHTML = html)); };
 
 // ── one click handler ────────────────────────────────
 document.addEventListener("click", (ev) => {
@@ -1144,19 +1285,29 @@ document.addEventListener("click", (ev) => {
     case "ci-flag-clear": ci.flags = []; reSheet("#sheetBody", ciHTML()); break;
     case "ci-go": startWorkout(v); break;
     case "ci-save": commitCheckin(); closeSheet(); render(); toast("Checked in"); break;
-    case "tick": tick(el); break;
+    case "dial": dialSheet(+el.dataset.i, +el.dataset.j, el.dataset.f); break;
+    case "dial-adj": dialAdj(+v); haptic(); break;
+    case "dial-set": dial.v = +v; reSheet("#dialBody", dialHTML()); haptic(); break;
+    case "dial-ok": dialOk(); break;
+    case "set-tap": setSheet(+el.dataset.i, +el.dataset.j); break;
+    case "set-undo": closeSheet(); unlogSet(+el.dataset.i, +el.dataset.j); break;
+    case "ex-more": exMore(+el.dataset.i); break;
+    case "ex-skip": { const e = D.active.ex[+el.dataset.i]; closeSheet(); D.active.ex.splice(+el.dataset.i, 1); D.active.focus = null; if (!D.active.ex.length) { D.active.ex.push(e); } save(); wRender(true); toast(`Skipped ${e.name}`); break; }
+    case "set-pop": { const e = D.active.ex[+el.dataset.i]; if (e.sets.length > 1 && !e.sets.at(-1).done) e.sets.pop(); save(); closeSheet(); wRender(); break; }
+    case "rest-eff": { const r = rest.last; if (!r || !D.active) break; const q = D.active.ex[r.i]?.sets[r.j]; if (!q) break; q.rpe = q.rpe === v ? undefined : v; save(); haptic(); restFill(); break; }
+    case "rest-use": { const r = rest.last, e = D.active?.ex[r?.i]; if (!e) break; e.sets.forEach((q) => { if (!q.done) q.w = +v; }); save(); haptic(); toast(`Next sets at ${v} lb`); wRender(); restFill(); break; }
     case "day": haptic(); daySheet(v); break;
     case "other-workouts": otherWorkouts(); break;
-    case "eff": { const sl = el.closest(".slot"), q = D.active.ex[+sl.dataset.i].sets[+sl.dataset.j]; q.rpe = q.rpe === v ? undefined : v; el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === q.rpe)); save(); if (q.rpe) haptic(); break; }
+    case "eff": { const q = D.active.ex[+el.dataset.i].sets[+el.dataset.j]; q.rpe = q.rpe === v ? undefined : v; el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === q.rpe)); save(); if (q.rpe) haptic(); keepScroll(render); break; }
     case "ex-open": $(`#ex${el.dataset.i}`).classList.toggle("open"); break;
-    case "set-add": { const e = D.active.ex[+el.dataset.i]; const last = e.sets[e.sets.length - 1]; e.sets.push({ w: last?.w ?? "", r: "", done: false, ghost: last?.ghost || "" }); save(); keepScroll(render); break; }
-    case "set-del": { D.active.ex[+el.dataset.i].sets.pop(); save(); keepScroll(render); break; }
-    case "swap": swapSheet(+el.dataset.i); break;
+    case "set-add": { const e = D.active.ex[+el.dataset.i]; const last = e.sets[e.sets.length - 1]; e.sets.push({ w: last?.w ?? "", r: "", done: false, ghost: last?.ghost || "" }); save(); closeSheet(); wRender(); toast(`${e.sets.length} sets`); break; }
+    case "set-del": { const e = D.active.ex[+el.dataset.i]; if (e.sets.length > 1) e.sets.splice(+el.dataset.j, 1); save(); closeSheet(); wRender(); break; }
+    case "swap": closeSheet(); setTimeout(() => swapSheet(+el.dataset.i), 230); break;
     case "swap-to": swapTo(+el.dataset.i, el.dataset.id, el.dataset.name); break;
-    case "plates": plateSheet(v); break;
+    case "plates": if ($("#scrim")) { closeSheet(); setTimeout(() => plateSheet(v), 230); } else plateSheet(v); break;
     case "pl-adj": plateStep(+v); haptic(); reSheet("#plateBody", plateHTML()); break;
     case "pl-set": plateW = +v; reSheet("#plateBody", plateHTML()); break;
-    case "focus": D.active.focus = +el.dataset.i; save(); render(); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); break;
+    case "focus": D.active.focus = +el.dataset.i; save(); render(); app.querySelector(".ex.now")?.classList.add("arrive"); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); break;
     case "wu": { const i = +el.dataset.i, k = +el.dataset.k; D.active.wu = { ...(D.active.wu || {}) }; const arr = [...(D.active.wu[i] || [])]; arr[k] = !arr[k]; D.active.wu[i] = arr; el.classList.toggle("on", arr[k]); el.setAttribute("aria-pressed", arr[k]); if (arr[k]) haptic(); save(); break; }
     case "w-finish": finishSheet(); break;
     case "w-save": saveWorkout(); break;
@@ -1205,7 +1356,7 @@ document.addEventListener("click", (ev) => {
     case "wipe": confirmSheet("Erase everything?", "All workouts, check-ins and settings on this phone get deleted. Export a backup first.", "Erase everything", () => { wipe(); render(); toast("Everything erased"); }); break;
     case "body-mode": bodyMode = v; keepScroll(render); break;
     case "muscle": muscleSheet(v); break;
-    case "ex-info": exInfo(v); break;
+    case "ex-info": if ($("#scrim")) { closeSheet(); setTimeout(() => exInfo(v), 230); } else exInfo(v); break;
     case "lib-m": libM = v; document.querySelectorAll("[data-act=lib-m]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)); $("#libList").innerHTML = libRows(); break;
     case "bd-new": { const P = editPlan(), k = `custom-${uid()}`; P.sessions[k] = { kind: "lift", title: "New workout", sub: "", ex: [] }; save(); bd = null; location.hash = `edit/${k}`; break; }
     case "bd-cancel": bd = null; history.back(); break;
@@ -1353,7 +1504,7 @@ function gestureEnd(cancel) {
     if (!cancel && dx < -96 && e.sets.length > 1) {
       el.style.transition = "transform .3s var(--ease)"; el.style.transform = "translateX(-110%)"; sl.classList.add("gone"); haptic(); get().settings.swipeHint = true;
       setTimeout(() => { e.sets.splice(j, 1); save(); keepScroll(render); }, calm() ? 0 : 320);
-    } else if (!cancel && dx > 80) { reset(); get().settings.swipeHint = true; tick(sl.querySelector("[data-act=tick]")); }
+    } else if (!cancel && dx > 80) { reset(); get().settings.swipeHint = true; logSet(i, j); }
     else { if (!cancel && dx < -96) toast("Every exercise needs at least one set"); reset(); }
     return;
   }
@@ -1370,15 +1521,27 @@ document.addEventListener("touchcancel", () => gestureEnd(true));
 
 // hold + or − to keep counting (weights, minutes, rest time)
 let holdT = null;
-const stopHold = () => { clearTimeout(holdT); holdT = null; };
+// It used to keep counting by itself: the stop was skipped whenever a swipe gesture was being tracked, and iOS's
+// press-and-hold menu could swallow the release. Now any release, cancel, finger slide, scroll or app switch stops it,
+// and a hold can never run longer than your finger is actually down.
+const stopHold = () => { clearTimeout(holdT); holdT = null; holding = false; held = null; if (eatClick) setTimeout(() => (eatClick = false), 400); };
+let eatClick = false; // the tap you get when lifting your finger after a hold shouldn't count one extra
+document.addEventListener("click", (ev) => { if (eatClick && ev.isTrusted && ev.target.closest(".stepper, .mini-step, #rest")) { ev.stopImmediatePropagation(); ev.preventDefault(); eatClick = false; } }, true);
+let holding = false, holdY = 0;
 document.addEventListener("pointerdown", (ev) => {
   const b = ev.target.closest(".stepper button, .mini-step button, #rest [data-act=rest-adj]"); if (!b) return;
   const sel = `[data-act="${b.dataset.act}"][data-v="${b.dataset.v}"]${b.dataset.i ? `[data-i="${b.dataset.i}"]` : ""}`;
-  stopHold();
-  const again = (n) => { const cur = $(sel); if (!cur) return stopHold(); cur.click(); if (n % 4 === 0) haptic(); holdT = setTimeout(() => again(n + 1), n > 10 ? 45 : 100); };
-  holdT = setTimeout(() => again(0), 420);
+  stopHold(); holding = true; holdY = ev.clientY; held = { el: b, sel };
+  const again = (n) => { if (!holding) return; const cur = $(sel); if (!cur || n > 80) return stopHold(); cur.click(); eatClick = true; if (n % 4 === 0) haptic(); holdT = setTimeout(() => again(n + 1), n > 10 ? 60 : 110); };
+  holdT = setTimeout(() => again(0), 450);
 });
-["pointerup", "pointercancel", "touchmove", "scroll"].forEach((t) => addEventListener(t, () => G == null && stopHold(), { passive: true }));
+["pointerup", "pointercancel", "touchend", "touchcancel", "contextmenu"].forEach((t) => addEventListener(t, stopHold, { passive: true, capture: true }));
+addEventListener("blur", (ev) => { if (ev.target === window) stopHold(); }); // the app losing focus, not a button
+addEventListener("scroll", (ev) => { if (ev.target === document || ev.target?.classList?.contains("sheet")) stopHold(); }, { passive: true, capture: true });
+addEventListener("pointermove", (ev) => { if (holding && Math.abs(ev.clientY - holdY) > 12) stopHold(); }, { passive: true });
+document.addEventListener("visibilitychange", stopHold);
+// no iOS copy/look-up menu on long presses of steppers
+document.addEventListener("contextmenu", (ev) => { if (ev.target.closest(".stepper, .mini-step, #rest")) ev.preventDefault(); });
 
 // tab bar: slide your finger along it to scrub between tabs (the pill follows and lifts), tap the current tab to jump to the top
 const tabsEl = $("#tabs"), indEl = tabsEl.querySelector(".ind");

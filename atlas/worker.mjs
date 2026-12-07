@@ -82,12 +82,18 @@ async function brief(w) {
 const RULES = `You are Atlas, the coach inside Rep, a personal strength-training app. You are a calm, practical mentor.
 Write like a good coach texting: short, plain, warm, specific to the data. Briefly explain the why. No hype, no emoji, no em dashes.
 Use the brief below. Never invent numbers that aren't in it. If data is missing, say what would help.
-Safety: the user has a left hip labral tear (non-op, in PT) and an on-and-off quad injury. Never push through sharp or pinching pain;
-suggest a swap or skipping the exercise and checking with the physical therapist. You are not a doctor; don't diagnose.`;
+Safety: follow every injury, PT rule and limit in ABOUT ME. Never push through sharp or pinching pain;
+suggest a swap or skipping the exercise and checking with a physical therapist. You are not a doctor; don't diagnose.`;
 
 const ACTIONS = `Reply with ONLY a JSON object, no other text:
-{"reply": "<your message, 1 to 6 short sentences; use '- ' lines for short lists>",
+{"reply": "<your message>",
  "actions": [ ...optional, only when the user asks to change or log something, or a change is clearly needed... ]}
+How the reply looks in the app:
+- Open with the answer in 1 or 2 short sentences. For a quick question, that's the whole reply.
+- For a plan, a review or advice about several lifts, follow with sections. Each starts with "## <short title>" on its own line
+  (an exercise name, "Sleep", "Next week"...). Under it, '- Label: value' lines become neat stat rows (e.g. "- Last week: 135 × 10, 10, 9",
+  "- Today: 140 lb"), then at most one short sentence of why. Two to four sections at most.
+- Write weights as "140 lb" and sets as "135 × 10". Use **bold** only for the one thing that matters most.
 Action types (the user taps Apply before anything changes):
 - {"type":"tweak","label":"<short button title>","date":"YYYY-MM-DD (default today)","changes":[{"ex":"<exercise name from today's list>","swap":"<new exercise name>"?,"sets":<number>?,"weight":<lb>?,"drop":true?,"why":"<a few words>"}]}
 - {"type":"log","label":"<short title>","date":"YYYY-MM-DD","title":"<session name>","entries":[{"ex":"<exercise name>","sets":[{"w":<lb or 0>,"r":<reps>}]}]}
@@ -127,11 +133,16 @@ async function insights(w, kind) {
     : `Write three short insights, one for each screen of my app. Each is 1 or 2 sentences, specific to my data, with the why.
 - "today": what matters most for today's training
 - "body": recovery, soreness and sleep
-- "progress": strength trends, consistency, what's working or stalling`;
-  const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "..."}`;
+- "progress": strength trends, consistency, what's working or stalling
+- "lift": if there's a lift today, one short cue per exercise on today's list, shown under it during the workout (under 20 words each:
+  what to aim for today given last time, effort and readiness, or a form focus). Keys are the exact exercise names. {} if no lift.`;
+  const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "...", "lift": {"<exercise name>": "<cue>"}}`;
   const j = parseJSON(await runClaude(`${fmt}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== TASK ===\n${ask}`));
   if (!j) throw new Error("insights: no JSON");
-  for (const [topic, body] of Object.entries(j)) if (typeof body === "string" && body.trim()) await rpc("atlas_note", { p_token: CFG.token, p_topic: topic, p_body: body.trim().slice(0, 1200) });
+  for (const [topic, body] of Object.entries(j)) {
+    const text = topic === "lift" && body && typeof body === "object" ? (Object.keys(body).length ? JSON.stringify(body) : "") : typeof body === "string" ? body.trim() : "";
+    if (text) await rpc("atlas_note", { p_token: CFG.token, p_topic: topic, p_body: text.slice(0, 1200) });
+  }
   log("wrote", kind, Object.keys(j).join(","));
 }
 
