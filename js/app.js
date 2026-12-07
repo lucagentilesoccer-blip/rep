@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "7.4.0";
+const VERSION = "7.4.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -644,10 +644,11 @@ VIEWS.routine = () => {
 };
 
 // ── BODY ─────────────────────────────────────────────
-let bodyMode = "recovery";
+let bodyMode = "recovery", bodyAll = false;
 VIEWS.body = () => {
   const rec = B.recovery(), vol = B.muscleSets(7), date = iso(), ac = B.acwr(date), series = B.loadSeries(28, date), mx = Math.max(1, ...series.map((q) => q.v));
   const sorted = Object.entries(rec).sort((a, b) => a[1].pct - b[1].pct), fresh = sorted.filter(([, v]) => v.pct >= 80).length;
+  const busy = sorted.filter(([, v]) => v.pct < 100); // fully recovered muscles only show when you ask
   const fill = bodyMode === "recovery" ? recFill(rec) : volFill(vol);
   const legend = bodyMode === "recovery"
     ? `<span class="row" style="gap:6px"><i class="dot fresh"></i>Recovered</span><span class="row" style="gap:6px"><i class="dot steady"></i>Recovering</span><span class="row" style="gap:6px"><i class="dot drained"></i>Still worked</span>`
@@ -656,7 +657,9 @@ VIEWS.body = () => {
     <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="body-mode" data-v="recovery" aria-pressed="${bodyMode === "recovery"}">Recovery</button><button data-act="body-mode" data-v="volume" aria-pressed="${bodyMode === "volume"}">This week</button></div>
     <div class="bodymap"><figure>${bodySVG("front", fill, true)}<figcaption>Front</figcaption></figure><figure>${bodySVG("back", fill, true)}<figcaption>Back</figcaption></figure></div>
     <div class="row xs fog" style="justify-content:center;gap:14px;margin-top:12px">${legend}</div><p class="xs dim" style="text-align:center;margin-top:6px">Tap a muscle for details.</p>
-    <div class="sec">${bodyMode === "recovery" ? "By muscle" : "Sets by muscle"}</div><div class="list">${(bodyMode === "recovery" ? sorted : Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, n]) => [m, { n }])).map(([m, v], k) => bodyMode === "recovery"
+    <div class="sec">${bodyMode === "recovery" ? (busy.length ? "Still recovering" : "By muscle") : "Sets by muscle"}${bodyMode === "recovery" && busy.length < sorted.length ? `<button data-act="body-all">${bodyAll ? "Show less" : `Show all ${sorted.length}`}</button>` : ""}</div>
+    ${bodyMode === "recovery" && !busy.length && !bodyAll ? `<p class="allfresh"><i class="dot fresh"></i>All ${sorted.length} muscle groups are recovered. Anything's fair game today.</p>` : ""}
+    <div class="list">${(bodyMode === "recovery" ? (bodyAll ? sorted : busy) : Object.entries(vol).sort((a, b) => b[1] - a[1]).map(([m, n]) => [m, { n }])).map(([m, v], k) => bodyMode === "recovery"
       ? `<button class="mrow" data-act="muscle" data-v="${m}"><span>${esc(B.MUSCLES[m])}<br><span class="xs fog">${v.last ? `Trained ${ago(v.last)}` : "Not trained in 4 days"}</span></span><span class="meter"><i style="width:${v.pct}%;background:${COL[toneOf(v.pct)]};animation-delay:${k * 40}ms"></i></span><span class="num sm" style="text-align:right">${v.pct}%</span></button>`
       : `<button class="mrow" data-act="muscle" data-v="${m}"><span>${esc(B.MUSCLES[m])}</span><span class="meter"><i style="width:${Math.min(100, (v.n / 16) * 100)}%;background:var(--chalk);animation-delay:${k * 40}ms"></i></span><span class="num sm" style="text-align:right">${Math.round(v.n)}</span></button>`).join("")}</div>
     <div class="sec">Training load, last 4 weeks<button data-act="load-log">Log a session</button></div>
@@ -668,14 +671,15 @@ const recFill = (rec) => (m) => { const p = rec[m]?.pct ?? 100; return { c: COL[
 const volFill = (vol) => (m) => { const n = vol[m] || 0; return n ? { c: n >= 10 ? "#f5f3ee" : "#c9b8ff", o: Math.min(1, 0.25 + n / 14) } : null; };
 function ago(t) { const h = (Date.now() - t) / 36e5; return h < 20 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} day${Math.round(h / 24) > 1 ? "s" : ""} ago`; }
 function healthBlock() {
-  const h = B.healthOn(iso()) || {}, url = get().settings.healthUrl;
+  const date = iso(), h = B.healthOn(date) || {}, url = get().settings.healthUrl;
+  const vs = (k, u, lowGood = false) => { const b = B.baseline(k, date); if (!h[k] || !b) return ""; const d = Math.round(h[k] - b), good = lowGood ? d < 0 : d > 0; return `<span class="xs ${d === 0 ? "fog" : good ? "tx-fresh" : "tx-steady"}">${d === 0 ? "at your normal" : `${d > 0 ? "+" : ""}${d} ${u} vs your normal`}</span>`; };
+  const row = (label, val, sub) => `<div class="fld"><span>${label}${sub ? `<br>${sub}` : ""}</span><b class="plate">${val}</b></div>`;
   return `<div class="list">
-    <div class="fld"><span>Sleep</span><b class="plate">${h.sleep ? B.hm(h.sleep) : "—"}</b></div>
-    <div class="fld"><span>HRV</span><b class="plate">${h.hrv ? Math.round(h.hrv) + " ms" : "—"}</b></div>
-    <div class="fld"><span>Resting heart rate</span><b class="plate">${h.rhr ? Math.round(h.rhr) + " bpm" : "—"}</b></div>
-    ${h.protein || h.kcal ? `<div class="fld"><span>Food, from Mist</span><b class="plate">${h.protein ? Math.round(h.protein) + "g" : ""}${h.kcal ? ` ${Math.round(h.kcal)}cal` : ""}</b></div>` : ""}</div>
-    <div class="stack"><button class="btn block" data-act="health-edit">Enter today's numbers</button>${url ? `<button class="btn ghost block" data-act="health-pull">Sync now</button>` : ""}</div>
-    <p class="xs dim" style="margin:8px 6px 0">${url ? "Automatic sync is on. Rep pulls new Watch data each time it opens." : "Automatic Apple Watch sync comes with cloud sync. For now, enter numbers here or in the soreness check-in."}</p>`;
+    ${row("Sleep", h.sleep ? B.hm(h.sleep) : "—", h.sleep ? `<span class="xs">${sleepVs(h).replace("sleep<", "on target<")}</span>` : "")}
+    ${row("HRV", h.hrv ? Math.round(h.hrv) + " ms" : "—", vs("hrv", "ms"))}
+    ${row("Resting heart rate", h.rhr ? Math.round(h.rhr) + " bpm" : "—", vs("rhr", "bpm", true))}
+    ${h.protein || h.kcal ? row("Food, from Mist", `${h.protein ? Math.round(h.protein) + "g" : ""}${h.kcal ? ` ${Math.round(h.kcal)}cal` : ""}`, "") : ""}</div>
+    <div class="stack"><button class="btn block" data-act="health-edit">Enter today's numbers</button>${url ? `<button class="btn ghost block" data-act="health-pull">Sync now</button>` : `<a class="btn ghost block" href="#watch">Set up Apple Watch auto-sync</a>`}</div>`;
 }
 // Anatomical map. fill(m) → { c: colour, o: opacity } or null for neutral.
 function bodySVG(side, fill, tappable = false) {
@@ -1379,6 +1383,7 @@ document.addEventListener("click", (ev) => {
     case "export": exportData(); break;
     case "wipe": confirmSheet("Erase everything?", "All workouts, check-ins and settings on this phone get deleted. Export a backup first.", "Erase everything", () => { wipe(); render(); toast("Everything erased"); }); break;
     case "body-mode": bodyMode = v; keepScroll(render); break;
+    case "body-all": bodyAll = !bodyAll; keepScroll(render); break;
     case "muscle": muscleSheet(v); break;
     case "ex-info": if ($("#scrim")) { closeSheet(); setTimeout(() => exInfo(v), 230); } else exInfo(v); break;
     case "lib-m": libM = v; document.querySelectorAll("[data-act=lib-m]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)); $("#libList").innerHTML = libRows(); break;
