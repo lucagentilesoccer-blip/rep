@@ -1166,3 +1166,9 @@ details.alt summary::-webkit-details-marker { display: none; }
 .tabs.press { transition: transform .14s var(--out), opacity .2s var(--ease) !important; }
 .tabs.press a svg { transition: transform .14s var(--out) !important; }
 .tabs.press a .lb { transition: opacity .12s var(--ease) !important; }
+/* rings scale with the screen so they never overlap on smaller phones */
+.rings3 .rcell:not(.big) .rsvg { width: min(25.5vw, 104px); height: auto; }
+.rings3 .rcell.big .rsvg { width: min(37vw, 148px); height: auto; }
+.rings3 .rcell .rnum { font-size: min(7.4vw, 30px); }
+.rings3 .rcell.big .rnum { font-size: min(12.6vw, 50px); }
+.rings3 { gap: min(1.5vw, 6px); margin-left: -4px; margin-right: -4px; }
