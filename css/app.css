@@ -1158,3 +1158,11 @@ details.alt summary::-webkit-details-marker { display: none; }
 /* rows that sit on a tray get real inner padding so text never touches the edge */
 .list > .r, .list > button.mrow, .list > .check, .list > a.r { padding-left: 16px !important; padding-right: 14px !important; }
 .list > .r .chev, .list > .check .timer-btn { margin-right: 0; }
+/* scrubbing the tab bar: only the glass pill moves. The bar and its icons stay exactly where they are. */
+.tabs.scrub, .tabs.press { transform: none !important; }
+.tabs.scrub a svg, .tabs.scrub a:active svg, .tabs.scrub a.hot svg { transform: none !important; transition: none !important; }
+.tabs.scrub a { transition: color .15s var(--ease) !important; }
+/* touching a tucked bar: grow back fast and without the bounce, so nothing is still moving once you start sliding */
+.tabs.press { transition: transform .14s var(--out), opacity .2s var(--ease) !important; }
+.tabs.press a svg { transition: transform .14s var(--out) !important; }
+.tabs.press a .lb { transition: opacity .12s var(--ease) !important; }
