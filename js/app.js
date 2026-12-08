@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.1.1";
+const VERSION = "8.2.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1385,7 +1385,7 @@ VIEWS.watch = () => {
   const step = (n, t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
   const last = Object.entries(get().health).filter(([, h]) => h.src && h.src !== "manual").sort().pop();
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">About 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch sync</h1>
-    <p class="fog" style="margin:0 4px 14px">Rep is a web app, so it can't read Apple Health by itself. The easiest fix is a small app that sends your Health data to Rep in the background, all day, with no taps.</p>
+    <p class="fog" style="margin:0 4px 14px">Apple Health has no web connector, and Rep is a web app, so a small iPhone app has to pass your data along. This setup is free and runs on its own.</p>
     ${last ? `<p class="okline"><i class="dot fresh"></i>Last Watch data: ${esc(parse(last[0]).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }))}${last[1].sl ? ", with sleep stages" : ", without sleep stages yet"}</p>` : ""}
     <div class="sec">What each score means</div>
     <dl class="meaning">
@@ -1396,16 +1396,16 @@ VIEWS.watch = () => {
       <div><dt>Energy bank</dt><dd><b>Your battery.</b> You wake up at your recovery score; every hour awake and every hard session drains it; only sleep refills it.</dd></div>
     </dl>
     ${k ? "" : `<div style="margin:14px 0 12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
-    <div class="sec big">Automatic<span class="fog">recommended</span></div>
-    <p class="fog" style="margin:0 4px 12px"><b style="color:var(--chalk)">Health Auto Export</b> runs in the background and posts new data to Rep on its own. Its automations need the paid Premium upgrade (7-day free trial). iPhone only lets it run while your phone is unlocked, so new data shows up through the day rather than to the minute.</p>
-    <div class="list">${copyRow("URL", `${Sync.SUPABASE_URL}/functions/v1/health-import`)}${copyRow("Header name", "x-rep-key")}${copyRow("Header value: your sync key (private)", k || "Turn on sync first")}</div>
+    <div class="sec big">Automatic and free<span class="fog">recommended</span></div>
+    <p class="fog" style="margin:0 4px 12px"><b style="color:var(--chalk)">Marrow</b> is a free app that reads Apple Health and sends new data to Rep in the background, several times a day, with no taps. iPhone decides the exact moments, so a phone that stays locked catches up the next time you unlock it.</p>
+    <div class="list">${copyRow("Webhook URL", `${Sync.SUPABASE_URL}/functions/v1/health-import`)}${copyRow("Header name", "x-rep-key")}${copyRow("Header value: your sync key (private)", k || "Turn on sync first")}</div>
     <ol class="steps">
-      ${step(1, "Get Health Auto Export", `Download it from the App Store and allow it to read Health. <a href="https://apps.apple.com/app/id1115567069" target="_blank" rel="noopener" style="color:var(--chalk);text-decoration:underline">Open in the App Store</a>`)}
-      ${step(2, "New automation: REST API", "In <b>Automations</b>, tap <b>+</b>, pick <b>REST API</b>, paste the URL, add the header above, and set the format to <b>JSON</b>.")}
-      ${step(3, "Choose the data", "Data type <b>Health Metrics</b>, then pick: <b>Sleep Analysis</b>, <b>Heart Rate Variability</b>, <b>Resting Heart Rate</b>, <b>Heart Rate</b>, <b>Active Energy</b>, <b>Apple Exercise Time</b>, <b>Step Count</b>. Optional, from Mist: <b>Dietary Energy</b> and <b>Protein</b>.")}
-      ${step(4, "Keep sleep detailed", "If you see a setting to <b>summarise</b> or <b>aggregate</b> data, turn it off for Sleep Analysis. Rep then gets every stage and can count wake-ups, which the sleep score needs.")}
-      ${step(5, "Run it often", "Set the sync to every hour, date range to the last 2 days, and add the Health Auto Export widget to your Home Screen. Their help says the widget keeps background runs working.")}
-      ${step(6, "Test", "Tap <b>Manual Sync</b>, then open Rep. Your rings fill in.")}</ol>
+      ${step(1, "Get Marrow", `Download Marrow from the App Store (free) and let it read Apple Health. <a href="https://marrowhealthapp.com/apple-health-webhook" target="_blank" rel="noopener" style="color:var(--chalk);text-decoration:underline">Marrow's webhook guide</a>`)}
+      ${step(2, "Add a webhook automation", "In Marrow, add an automation that sends to a <b>webhook</b>. Paste the URL above, method <b>POST</b>, format <b>JSON</b> with the <b>nested</b> shape, and add the header above.")}
+      ${step(3, "Choose the data", "Pick <b>Sleep</b>, <b>Heart rate variability</b>, <b>Resting heart rate</b>, <b>Heart rate</b>, <b>Active energy</b>, <b>Exercise time</b> and <b>Steps</b>. Optional, from Mist: <b>Dietary energy</b> and <b>Protein</b>.")}
+      ${step(4, "Run it every hour", "Set the interval to <b>1 hour</b> and the date range to <b>Since last run</b> (the default).")}
+      ${step(5, "Test", "Run it once by hand, then open Rep and tap refresh on Health. Your rings fill in.")}</ol>
+    <p class="xs dim" style="margin:8px 6px 0">Marrow sends sleep as one summary per night, so Rep estimates the wake-up part of your sleep score (the other 80 points are exact). <b>Health Auto Export</b> works with the same URL and header too, and can send every sleep stage, but its automations are a paid upgrade.</p>
     <details class="alt"><summary>Free option: an iPhone Shortcut instead</summary>
     <p class="fog" style="margin:10px 4px 12px">Same data, no extra app, but it only runs at the times you set (and when you tap refresh on Health).</p>
     <div class="sec">You'll paste these into the shortcut</div><div class="list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
