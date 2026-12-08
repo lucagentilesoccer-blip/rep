@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "7.4.1";
+const VERSION = "8.0.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,12 +39,13 @@ function setField(key) { const [a, b, c, s] = FIELD[key] || FIELD.none, r = docu
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
-const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget"];
+const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget", "score"];
 const TABS = ["today", "body", "progress", "coach"];
 let navDir = "";
 function route() {
   const was = view;
   [view, arg = ""] = (location.hash.slice(1) || "today").split("/");
+  if (rf && (view !== "routine" || arg !== rf.key)) { clearInterval(rf.timer); rf = null; }
   if (view === "gaffer") view = "coach";
   $("#scrim")?.remove();
   if (view === "workout" && !get().active) { location.hash = "today"; return; }
@@ -166,17 +167,11 @@ VIEWS.today = () => {
   if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:14px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
   if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:14px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
   const S = day.lift ? P.sessions[day.lift] : null;
+  x += miniRings(date); // the four scores up top, small; each opens its own page
   { const an = atlasNote("today"); x += `<a class="coachline top" href="#coach"><span class="breath" aria-hidden="true"></span><p>${esc(an ? an.body : atlasLine(r))}</p><span class="chev">${I.chev}</span></a>`; }
   const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
   x += timelineHTML(date, ctx);
 
-  // vitals: one glass strip you can tap into; readiness wears its ring
-  const RC2 = 2 * Math.PI * 19, arc = r ? RC2 * (1 - r.score / 100) : RC2;
-  x += `<div class="vitals glass">
-    <button data-act="${r ? "ready-detail" : "checkin-only"}" aria-label="${r ? `Readiness ${r.score}, ${esc(r.t)}` : "Check in"}"><span class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19" style="stroke:${r ? COL[BAND[r.key]] : "var(--dim)"};stroke-dasharray:${RC2.toFixed(1)};--off:${arc.toFixed(1)}"/></svg><b class="plate"${r ? ` data-count="${r.score}"` : ""}>${r ? r.score : "?"}</b></span><span class="k">${r ? esc(r.t) : "Check in"}</span></button>
-    <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.sleep ? B.hm(h.sleep).replace(" ", "") : "—"}</b><span class="k">${sleepVs(h)}</span></button>
-    <button data-act="${r ? "ready-detail" : "health-edit"}"><b class="v plate">${h.hrv ? Math.round(h.hrv) : "—"}</b><span class="k">${hrvVs(h, date)}</span></button>
-    <button data-act="checkin-only"><b class="v plate">${ck ? ck.level : "—"}<small>/10</small></b><span class="k">sore</span></button></div>`;
   x += forecastHTML(date, ctx.w);
   return x;
 };
@@ -440,7 +435,8 @@ function restNote(i, j) {
   if (hi && r > hi + 1 && up !== w) return { t: `${r} reps is past the range. ${up} lb next set will keep you in it.`, w: up };
   if (s.rpe === "hard") return { t: `Hard is right where you want it. Same ${w} lb, aim for ${Math.max(lo || 1, r - 1)} or more.` };
   const pr = w ? L.predictReps(e, w, nx, a.date) : null;
-  return { t: `Next: ${w ? `${w} × ` : ""}${pr != null ? `${Math.min(pr, hi || pr)}, predicted` : r}. ${hi && r >= hi ? "You're at the top of the range." : pr != null && pr < r ? "Expect a rep less as you tire." : "Same again."}` };
+  const nxR = pr != null ? Math.min(pr, hi || pr) : r;
+  return { t: `Next: ${w ? `${w} × ` : ""}${nxR}${pr != null ? " predicted" : ""}. ${pr != null && pr < r ? "Expect one fewer as you tire." : hi && r >= hi ? "Hit the top again and the weight goes up next time." : "Same again."}` };
 }
 function logSet(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
@@ -605,16 +601,19 @@ function restFill() {
   box.innerHTML = `<p class="rnote"><span class="breath" aria-hidden="true"></span><span>${esc(n.t)}${n.w && nx && +nx.w !== n.w ? ` <button class="use" data-act="rest-use" data-v="${n.w}">Use ${n.w}</button>` : ""}</span></p>
     ${e.log !== false && s ? `<div class="reff" role="group" aria-label="How did set ${r.j + 1} feel">${EFF.map(([k, l]) => `<button data-act="rest-eff" data-v="${k}" aria-pressed="${s.rpe === k}">${l}</button>`).join("")}</div>` : ""}`;
 }
-function startRest(sec, label, i, j) {
-  unlockAudio(); Object.assign(rest, { end: Date.now() + sec * 1000, total: sec, fired: false, last: i == null ? null : { i, j } });
-  $("#restLab").textContent = label; restFill(); $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
+function startRest(sec, label, i, j, kind = "Rest") {
+  unlockAudio(); Object.assign(rest, { end: Date.now() + sec * 1000, total: sec, fired: false, last: i == null ? null : { i, j }, lastSec: null });
+  $("#restLab").textContent = label; $("#restKind").textContent = kind; $(".rskip").textContent = "Skip"; $("#rest").dataset.kind = kind.toLowerCase(); restFill(); $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
   clearInterval(rest.t); rest.t = setInterval(restTick, 200); restTick();
 }
 function restTick() {
   const left = (rest.end - Date.now()) / 1000;
-  $("#restT").textContent = left > 0 ? mmss(Math.ceil(left)) : "Go";
+  const sec = Math.ceil(left);
+  $("#restT").textContent = left > 0 ? mmss(sec) : "Go";
+  // the last three seconds pulse and tap, so you can look away and still know
+  if (left > 0 && sec <= 3 && sec !== rest.lastSec) { rest.lastSec = sec; haptic(); const t = $("#restT"); t.classList.remove("tickp"); void t.offsetWidth; t.classList.add("tickp"); }
   $("#restArc").style.strokeDashoffset = RC * Math.max(0, Math.min(1, 1 - left / rest.total));
-  if (left <= 0 && !rest.fired) { rest.fired = true; $("#rest").classList.add("go"); beep(); haptic(); setTimeout(haptic, 180); setTimeout(() => { if (rest.fired) stopRest(); }, 8000); }
+  if (left <= 0 && !rest.fired) { rest.fired = true; $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); beep(); haptic(); setTimeout(haptic, 180); setTimeout(() => { if (rest.fired) stopRest(); }, 8000); }
 }
 function stopRest() { clearInterval(rest.t); $("#rest").classList.remove("on", "go", "talk"); rest.fired = false; document.body.classList.remove("resting"); }
 let actx;
@@ -634,14 +633,209 @@ async function wake(on) {
 }
 
 // ── ROUTINE ──────────────────────────────────────────
+// ── ROUTINES: a morning you're walked through, not a checklist ──
+// Guided mode shows one exercise at a time. "3 × 20 s / side" becomes 6 steps (3 sets, left and right). Timed holds
+// count themselves in (3, 2, 1), hold, then roll into the other side or the next set on their own.
+const stepsOf = (e) => { const m = String(e.reps || "").match(/^(\d+)\s*[×x]/), sets = m ? +m[1] : 1, sides = /\/\s*side|each side|per side/i.test(e.reps || "") ? 2 : 1; return { sets, sides, n: sets * sides }; };
+const repsOnly = (e) => String(e.reps || "").replace(/^\d+\s*[×x]\s*/, "").replace(/\s*\/\s*side|\s*each side/i, "") || "Go";
+let rf = null; // guided state: { key, i, step, phase: "idle" | "lead" | "hold" | "gap", end, t0 }
+function rfStart(key) { rf = { key, i: 0, step: 0, phase: "idle", t0: Date.now() }; const S = plan().sessions[key], ticks = get().checks[`${iso()}:${key}`] || []; const first = S.ex.findIndex((e) => !ticks.includes(e.id)); rf.i = first < 0 ? 0 : first; render(); }
+function rfTickEx() { const S = plan().sessions[rf.key], e = S.ex[rf.i], k = `${iso()}:${rf.key}`, list = new Set(get().checks[k] || []); list.add(e.id); get().checks[k] = [...list]; save(); }
+function rfAdvance() {
+  const S = plan().sessions[rf.key], e = S.ex[rf.i], st = stepsOf(e);
+  rf.step++; haptic();
+  if (rf.step >= st.n) {
+    rfTickEx(); clearInterval(rf.timer); rf.phase = "idle";
+    const ticks = get().checks[`${iso()}:${rf.key}`] || [], nx = S.ex.findIndex((x, k) => k > rf.i && !ticks.includes(x.id));
+    const out = $(".rflow .rfex"); out?.classList.add("leaving");
+    setTimeout(() => { if (nx < 0) { rf.phase = "done"; } else { rf.i = nx; rf.step = 0; } render(); $(".rflow .rfex")?.classList.add("arrive"); }, calm() ? 0 : 320);
+    return;
+  }
+  // timed: roll into the next side or set after a short breather
+  if (e.secs) { rfPhase("gap", st.sides === 2 && rf.step % 2 === 1 ? 5 : 15); } else { rf.phase = "idle"; rfDraw(); }
+}
+function rfPhase(phase, secs) {
+  rf.phase = phase; rf.end = Date.now() + secs * 1000; rf.len = secs; rf.last = null; clearInterval(rf.timer);
+  unlockAudio(); rf.timer = setInterval(rfTime, 100); rfTime(); rfDraw();
+}
+function rfTime() {
+  if (!rf || view !== "routine") return clearInterval(rf?.timer);
+  const left = (rf.end - Date.now()) / 1000, sec = Math.ceil(left), e = plan().sessions[rf.key].ex[rf.i];
+  const ring = $("#rfArc"), t = $("#rfT"); if (ring) ring.style.strokeDashoffset = (2 * Math.PI * 92 * (1 - Math.max(0, left) / rf.len)).toFixed(1);
+  if (t) t.textContent = rf.phase === "lead" ? Math.max(1, sec) : mmss(Math.max(0, sec));
+  if (sec !== rf.last && sec <= 3 && sec > 0) { rf.last = sec; haptic(); t?.classList.remove("tickp"); void t?.offsetWidth; t?.classList.add("tickp"); }
+  if (left <= 0) { clearInterval(rf.timer); if (rf.phase === "lead" || rf.phase === "gap") { beep(); rfPhase("hold", e.secs); } else if (rf.phase === "hold") { beep(); rfAdvance(); } }
+}
+function rfDraw() { const b = $("#rfBody"); if (b) b.innerHTML = rfBodyHTML(); }
+function rfBodyHTML() {
+  const S = plan().sessions[rf.key], e = S.ex[rf.i], st = stepsOf(e), side = st.sides === 2 ? (rf.step % 2 ? "Right side" : "Left side") : "", set = Math.floor(rf.step / st.sides) + 1;
+  const dots = `<div class="rfdots" aria-label="Set ${set} of ${st.sets}">${Array.from({ length: st.sets }, (_, si) => `<span>${Array.from({ length: st.sides }, (_, sd) => { const k = si * st.sides + sd; return `<i class="${k < rf.step ? "on" : k === rf.step ? "cur" : ""}"></i>`; }).join("")}</span>`).join("")}</div>`;
+  const where = `${st.sets > 1 ? `Set ${set} of ${st.sets}` : ""}${side ? `${st.sets > 1 ? ", " : ""}${side.toLowerCase()}` : ""}`;
+  const C = 2 * Math.PI * 92;
+  if (e.secs) {
+    const phase = rf.phase, lab = phase === "lead" ? "Get ready" : phase === "gap" ? (st.sides === 2 && rf.step % 2 ? "Switch sides" : "Breathe") : phase === "hold" ? "Hold" : "Ready";
+    return `${dots}<div class="rfring ${phase}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="tr"/><circle id="rfArc" cx="100" cy="100" r="92" class="ar" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${phase === "idle" ? 0 : C.toFixed(1)}"/></svg>
+      <div class="rfin"><span class="rfk">${lab}</span><b class="plate" id="rfT">${phase === "idle" ? mmss(e.secs) : ""}</b><span class="rfw">${esc(where)}</span></div></div>
+      ${phase === "idle" ? `<button class="btn chalk block big" data-act="rf-go">Start ${side ? side.toLowerCase() : "the hold"}</button>` : `<button class="btn block big" data-act="rf-pause">${phase === "hold" ? "End this hold early" : "Start now"}</button>`}`;
+  }
+  return `${dots}<div class="rfreps"><b class="plate">${esc(repsOnly(e))}</b><span>${esc(where || "One round")}</span></div>
+    <button class="btn chalk block big" data-act="rf-next">${rf.step + 1 >= st.n ? "Done with this one" : `Done${side ? `, ${side === "Left side" ? "now the right" : "next set"}` : ", next set"}`}</button>`;
+}
+function rfStreak() {
+  const D = get(); let n = 0;
+  for (let i = 0; i < 60; i++) { const d = new Date(); d.setDate(d.getDate() - i); const ds = iso(d), am = L.dayPlan(ds).am; if (!am) continue; const S = plan().sessions[am]; const t = D.checks[`${ds}:${am}`] || []; if (S && t.length >= S.ex.length) n++; else if (i > 0) break; }
+  return n;
+}
+function routineFlowHTML(S) {
+  if (rf.phase === "done") {
+    const mins = Math.max(1, Math.round((Date.now() - rf.t0) / 6e4)), streak = rfStreak(), r = B.readiness(), day = L.dayPlan(iso()), lift = day.lift ? plan().sessions[day.lift] : null;
+    return `<section class="rfdone"><div class="rfcheck">${I.check}</div><h1>Morning done</h1><p class="fog">${esc(S.title)} in ${mins} min.</p>
+      <div class="rfstats">${streak > 0 ? `<div><b class="plate">${streak}</b><span>day${streak > 1 ? "s" : ""} in a row</span></div>` : ""}${r ? `<div><b class="plate">${r.score}</b><span>recovery</span></div>` : ""}</div>
+      ${lift ? `<p class="rfnext"><span class="breath" aria-hidden="true"></span>${esc(lift.title)} is next. ${r?.key === "ready" ? "You're set up well for it." : "Keep it controlled today."}</p>` : ""}
+      <button class="btn chalk block big" data-act="rf-close">Back to Today</button></section>`;
+  }
+  const e = S.ex[rf.i];
+  return `<header class="top rfhead"><button class="orb glass" data-act="rf-exit" aria-label="Leave guided mode">${I.x}</button><div class="rfsegs">${S.ex.map((x, k) => `<i class="${k < rf.i || (get().checks[`${iso()}:${rf.key}`] || []).includes(x.id) ? "on" : k === rf.i ? "cur" : ""}"></i>`).join("")}</div></header>
+    <section class="rfex"><div class="nk">${esc(S.title)}, ${rf.i + 1} of ${S.ex.length}</div><h1 class="rfname">${esc(e.name)}</h1><p class="fog rfreps0">${esc(e.reps || "")}</p>
+      <div id="rfBody" class="rfbody">${rfBodyHTML()}</div>
+      <button class="link" data-act="rf-skip">Skip this one</button></section>`;
+}
+// a morning greeting that knows how you slept
+function amHello(S) {
+  const h = new Date().getHours(), ss = B.sleepScore(), r = B.readiness();
+  const hi = h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
+  const bits = [ss ? `Sleep ${ss.score}` : null, r ? `recovery ${r.score}` : null].filter(Boolean).join(", ");
+  return `<p class="amhello"><b>${hi}</b> ${bits ? `${bits}. ` : ""}${r?.key === "low" ? "Go gently, this is about moving well." : "Wake the body up before the day starts."}</p>`;
+}
 VIEWS.routine = () => {
   const S = plan().sessions[arg]; if (!S) return `<div class="empty">That routine isn't in your plan.</div>`;
-  const ticks = get().checks[`${iso()}:${arg}`] || [];
+  if (rf && rf.key === arg) return `<div class="rflow">${routineFlowHTML(S)}</div>`;
+  const ticks = get().checks[`${iso()}:${arg}`] || [], left = S.ex.length - ticks.length;
+  const mins = S.sub?.match(/(\d+)\s*min/)?.[1];
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button><span class="count" id="rcount">${ticks.length} of ${S.ex.length}</span></header>
-    <div class="date" style="margin-left:4px">${esc(S.sub || "")}</div><h1 style="margin:0 4px 10px">${esc(S.title)}</h1>${S.tip ? `<p class="fog" style="margin:0 4px 14px">${esc(S.tip)}</p>` : ""}
-    <div class="list">${S.ex.map((e) => `<div class="check" role="checkbox" tabindex="0" aria-checked="${ticks.includes(e.id)}" data-act="rtick" data-id="${esc(e.id)}"><span class="box">${I.check}</span><span class="grow"><span class="nm">${esc(e.name)}</span><br><span class="rp">${esc(e.reps || "")}</span></span>${e.secs ? `<button class="timer-btn" data-act="hold" data-v="${e.secs}" data-n="${esc(e.name)}">${mmss(e.secs)} timer</button>` : ""}</div>`).join("")}</div>
-    <div class="stack"><button class="btn block" data-act="back">Done</button></div>`;
+    <div class="date" style="margin-left:4px">${esc(S.sub || "")}</div><h1 style="margin:0 4px 8px">${esc(S.title)}</h1>
+    ${/morning/i.test(S.sub || "") ? amHello(S) : ""}${S.tip ? `<p class="fog" style="margin:0 4px 14px">${esc(S.tip)}</p>` : ""}
+    ${left ? `<button class="btn chalk block big rfstart" data-act="rf-start">${ticks.length ? "Continue guided" : "Start guided"}<small>${S.ex.length} exercises${mins ? `, about ${mins} min` : ""}</small></button>` : `<p class="amdone">${I.check} All done today.</p>`}
+    <div class="sec">Or tick them off</div>
+    <div class="list">${S.ex.map((e) => `<div class="check" role="checkbox" tabindex="0" aria-checked="${ticks.includes(e.id)}" data-act="rtick" data-id="${esc(e.id)}"><span class="box">${I.check}</span><span class="grow"><span class="nm">${esc(e.name)}</span><br><span class="rp">${esc(e.reps || "")}</span></span>${e.secs ? `<button class="timer-btn" data-act="hold" data-v="${e.secs}" data-n="${esc(e.name)}">${mmss(e.secs)}</button>` : ""}</div>`).join("")}</div>`;
 };
+
+// ── HEALTH: four scores as rings (Sleep, Recovery, Strain) and the Energy bank ──
+// Recovery is the big centre ring because it decides the day; Sleep feeds it, Strain spends it. The Energy bank is
+// a line through your day rather than a fourth ring: it's the one score that changes hour to hour.
+const SC = { sleep: "var(--dusk)", strain: "var(--ember)", energy: "var(--chalk)" };
+const recCol = (r) => (r ? COL[BAND[r.key]] : "var(--dim)");
+// a ring: faint track, optional target band (strain), the value arc with a glowing tip
+function ringSVG(v, { size = 100, w = 9, color = "var(--chalk)", band = null, max = 100, cls = "" } = {}) {
+  const r = (size - w) / 2 - 2, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(1, v / max)), off = c * (1 - p);
+  const ang = -Math.PI / 2 + p * 2 * Math.PI, tx = size / 2 + r * Math.cos(ang), ty = size / 2 + r * Math.sin(ang);
+  const bandArc = band ? (() => { const a0 = band[0] / max, a1 = band[1] / max; return `<circle class="rband" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-dasharray:${(c * (a1 - a0)).toFixed(1)} ${c.toFixed(1)};stroke-dashoffset:${(-c * a0).toFixed(1)};stroke-width:${w}"/>`; })() : "";
+  return `<svg class="rsvg ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true" style="--rc:${color};--c:${c.toFixed(1)};--off:${off.toFixed(1)}">
+    <g transform="rotate(-90 ${size / 2} ${size / 2})"><circle class="rtrack" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-width:${w}"/>${bandArc}
+    ${v == null ? "" : `<circle class="rarc" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-width:${w};stroke-dasharray:${c.toFixed(1)}"/>`}</g>
+    ${v == null || p < 0.02 ? "" : `<circle class="rtip" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${w / 2 + 1.5}"/>`}</svg>`;
+}
+function scoresNow(date = iso()) {
+  return { sleep: B.sleepScore(date), rec: B.readiness(date), strain: B.strain(date), energy: B.energy(date) };
+}
+// the energy line across today: solid up to now, dashed to bedtime, a dot where you are
+function energyLine(e, W = 320, Hh = 84, pad = 6) {
+  const t0 = e.wake, t1 = e.bed, X = (t) => pad + ((t - t0) / (t1 - t0)) * (W - pad * 2), Y = (v) => pad + (1 - v / 100) * (Hh - pad * 2);
+  const past = e.curve.filter((p) => p.past), fut = e.curve.filter((p) => !p.past);
+  const nowPt = { t: Math.min(Math.max(e.nowT, t0), t1), v: e.now };
+  const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(" ");
+  const pastPts = [...past, nowPt], futPts = [nowPt, ...fut];
+  const area = pastPts.length > 1 ? `${path(pastPts)} L${X(nowPt.t).toFixed(1)} ${Hh} L${X(t0).toFixed(1)} ${Hh} Z` : "";
+  return `<svg class="eline" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="egrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f5f3ee" stop-opacity=".28"/><stop offset="1" stop-color="#f5f3ee" stop-opacity="0"/></linearGradient></defs>
+    ${area ? `<path class="earea" d="${area}" fill="url(#egrad)"/>` : ""}
+    ${pastPts.length > 1 ? `<path class="epast" d="${path(pastPts)}"/>` : ""}${futPts.length > 1 ? `<path class="efut" d="${path(futPts)}"/>` : ""}
+    ${e.nowT > t0 && e.nowT < t1 ? `<circle class="enow" cx="${X(nowPt.t).toFixed(1)}" cy="${Y(nowPt.v).toFixed(1)}" r="4.5"/>` : ""}</svg>`;
+}
+const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(" ", "").toLowerCase();
+// one sentence that ties the four together, in Atlas's voice
+function healthRead(S) {
+  const { rec, strain: st, sleep } = S; if (!rec && !sleep) return "Connect your Watch and these rings fill in on their own each morning.";
+  const a = sleep ? (sleep.score >= 81 ? "Strong night of sleep" : sleep.score >= 61 ? "Decent sleep" : "Rough night") : "";
+  const b = rec ? (rec.key === "ready" ? "you're recovered" : rec.key === "steady" ? "recovery is middling" : "your body is still catching up") : "";
+  const c = st.where === "under" ? `Aim for strain ${st.target[0]} to ${st.target[1]} today; you're at ${st.pct}.` : st.where === "in" ? `Strain ${st.pct} is right in today's range of ${st.target[0]} to ${st.target[1]}. Good place to stop.` : `Strain ${st.pct} is past today's range. Ease off and sleep early.`;
+  return `${[a, b].filter(Boolean).join(" and ")}${a || b ? ". " : ""}${c}`;
+}
+function ringsHero(date = iso()) {
+  const S = scoresNow(date), { sleep, rec, strain: st, energy: e } = S;
+  const cell = (key, big, v, color, label, sub, extra = {}) => `<a class="rcell ${big ? "big" : ""}" href="#score/${key}" aria-label="${label} ${v ?? "not yet"}">
+    <span class="rwrap">${ringSVG(v, { size: big ? 148 : 104, w: big ? 12 : 9, color, ...extra })}<b class="plate rnum"${v != null ? ` data-count="${v}"` : ""}>${v ?? "–"}</b></span>
+    <span class="rlab">${label}</span><span class="rsub">${sub}</span></a>`;
+  return `<section class="rings3">
+      ${cell("sleep", false, sleep?.score ?? null, SC.sleep, "Sleep", sleep ? esc(sleep.band || "") : "No data")}
+      ${cell("recovery", true, rec?.score ?? null, recCol(rec), "Recovery", rec ? esc(rec.t) : "Check in")}
+      ${cell("strain", false, st.pct, SC.strain, "Strain", `Aim ${st.target[0]}–${st.target[1]}`, { band: st.target })}
+    </section>
+    <a class="ebank" href="#score/energy"><div class="ehead"><span class="rlab">Energy bank</span><b class="plate" data-count="${e.now}">${e.now}</b><span class="rsub">about ${e.atBed} by bedtime</span></div>${energyLine(e)}
+      <div class="eaxis"><span>${clock(e.wake)}</span><span>now</span><span>${clock(e.bed)}</span></div></a>
+    <p class="hread"><span class="breath" aria-hidden="true"></span><span>${esc(healthRead(S))}</span></p>`;
+}
+// small rings for Today
+function miniRings(date = iso()) {
+  const S = scoresNow(date), m = (key, v, color, label, extra = {}) => `<a class="mring" href="#score/${key}"><span class="rwrap">${ringSVG(v, { size: 58, w: 6, color, ...extra })}<b class="plate">${v ?? "–"}</b></span><span>${label}</span></a>`;
+  return `<div class="minirings">${m("sleep", S.sleep?.score ?? null, SC.sleep, "Sleep")}${m("recovery", S.rec?.score ?? null, recCol(S.rec), "Recovery")}${m("strain", S.strain.pct, SC.strain, "Strain", { band: S.strain.target })}${m("energy", S.energy.now, SC.energy, "Energy")}</div>`;
+}
+// 14 days as bars
+function histBars(kind, color) {
+  const h = B.scoreHistory(kind, 14), mx = 100, today = iso();
+  return `<div class="hbars" role="img" aria-label="Last 14 days">${h.map((d, i) => `<span class="${d.date === today ? "today" : ""}"><i style="height:${d.v == null ? 0 : Math.max(4, d.v)}%;background:${d.v == null ? "transparent" : color};--k:${i}"></i><em>${d.v ?? ""}</em><small>${"SMTWTFS"[parse(d.date).getDay()]}</small></span>`).join("")}</div>`;
+}
+const STAGE = { a: ["Awake", "var(--steady)"], r: ["REM", "#7fd3ff"], c: ["Core", "var(--dusk)"], d: ["Deep", "#4b47c9"] };
+function hypnogram(sl) {
+  const total = sl.hyp.reduce((m, x) => Math.max(m, x[0] + x[1]), 1), rows = ["a", "r", "c", "d"];
+  return `<div class="hyp"><div class="hrows">${rows.map((k) => `<span>${STAGE[k][0]}</span>`).join("")}</div><svg viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true">
+    ${rows.map((k, i) => `<line x1="0" x2="300" y1="${i * 30 + 15}" y2="${i * 30 + 15}"/>`).join("")}
+    ${sl.hyp.map(([s, d, k], i) => `<rect style="--k:${i}" x="${(s / total * 300).toFixed(1)}" y="${rows.indexOf(k) * 30 + 6}" width="${Math.max(1.2, d / total * 300).toFixed(1)}" height="18" rx="3" fill="${STAGE[k][1]}"/>`).join("")}</svg>
+    <div class="htimes"><span>${clock(sl.on)}</span><span>${clock(sl.off)}</span></div></div>`;
+}
+VIEWS.score = () => {
+  const k = arg || "recovery", date = iso(), S = scoresNow(date);
+  const head = (title, v, color, sub, extra = {}) => `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button><span class="date">${parse(date).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</span></header>
+    <div class="shero"><span class="rwrap">${ringSVG(v, { size: 216, w: 16, color, ...extra })}<b class="plate rnum"${v != null ? ` data-count="${v}"` : ""}>${v ?? "–"}</b></span><h1>${title}</h1><p class="fog">${sub}</p></div>`;
+  const tabsRow = `<div class="seg glass pill sctabs" role="tablist">${[["sleep", "Sleep"], ["recovery", "Recovery"], ["strain", "Strain"], ["energy", "Energy"]].map(([a, b]) => `<a href="#score/${a}" role="tab" aria-selected="${a === k}" ${a === k ? 'aria-current="page"' : ""}>${b}</a>`).join("")}</div>`;
+  const parts = (list) => `<div class="sparts">${list.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round((p.v / p.max) * 100)}%"></i></span><b class="plate">${Math.round(p.v)}<small>/${p.max}</small></b></div>`).join("")}</div>`;
+  let x = "";
+  if (k === "sleep") {
+    const s = S.sleep, h = B.healthOn(date) || {};
+    x += head("Sleep", s?.score ?? null, SC.sleep, s ? `${s.band}${s.apple ? ", from Apple" : s.est ? ", estimated from hours only" : ""}` : "No sleep data for last night yet");
+    x += tabsRow;
+    if (s?.sl) x += `<div class="sec">Last night</div>${hypnogram(s.sl)}<div class="stages">${["d", "c", "r", "a"].map((q) => { const m = s.sl[{ d: "deep", c: "core", r: "rem", a: "awake" }[q]]; return `<div><i style="background:${STAGE[q][1]}"></i><span>${STAGE[q][0]}</span><b class="plate">${B.dur(m)}</b><small>${Math.round((m / Math.max(1, s.sl.asleep + s.sl.awake)) * 100)}%</small></div>`; }).join("")}</div>`;
+    if (s?.parts?.length) x += `<div class="sec">How it's scored</div>${parts(s.parts)}`;
+    x += `<div class="sec">Last 14 nights</div>${histBars("sleep", SC.sleep)}`;
+    x += `<div class="sec">Match Apple's number</div><div class="applerow"><p class="fog sm">Apple doesn't let any app read its Sleep Score, so Rep rebuilds it from the same data. If Health shows a different number for last night, type it here. Rep uses it for that night and learns the gap for the others${s?.cal?.n ? ` (calibrated on ${s.cal.n} night${s.cal.n > 1 ? "s" : ""} so far)` : ""}.</p>
+      <div class="row"><input id="appleSleep" class="field applein" type="number" inputmode="numeric" min="0" max="100" placeholder="Apple's score" value="${h.apple ?? ""}"><button class="btn" data-act="apple-sleep">Save</button></div></div>`;
+  } else if (k === "recovery") {
+    const r = S.rec;
+    x += head("Recovery", r?.score ?? null, recCol(r), r ? esc(r.d) : "Check in or connect your Watch to get a score");
+    x += tabsRow;
+    if (r) x += `<div class="sec">What's behind it</div><div class="sparts">${r.parts.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round(p.s)}%;background:${COL[toneOf(p.s)]}"></i></span><b class="plate">${esc(p.v)}</b></div>`).join("")}</div>`;
+    x += `<div class="stack"><button class="btn block" data-act="checkin-only">Update soreness</button></div>`;
+    const tm = B.tomorrow(date), st = L.strengthToday(date);
+    if (tm || st) x += `<div class="sec">What it predicts</div><dl class="meaning">${st ? `<div><dt>Today: ${st.pct > 0 ? "+" : ""}${Math.round(st.pct * 100)}% strength</dt><dd>${st.learned ? `Learned from your own ${st.n} lift days.` : `A starting guess until 6 lift days with Watch data (you have ${st.n}).`} Predicted reps in your workout use it.</dd></div>` : ""}${tm ? `<div><dt>Tomorrow: ${tm.usual.score}${tm.best.score > tm.usual.score ? ` or ${tm.best.score}` : ""}</dt><dd>${tm.best.score > tm.usual.score ? `${tm.usual.score} on your usual ${B.hm(tm.usualMin)} of sleep, ${tm.best.score} if you get ${B.hm(tm.targetMin)}.` : `Sleeping like you have been keeps you at ${tm.usual.score}.`}</dd></div>` : ""}</dl>`;
+    x += `<div class="sec">Last 14 days</div>${histBars("recovery", "var(--fresh)")}`;
+  } else if (k === "strain") {
+    const st = S.strain;
+    x += head("Strain", st.pct, SC.strain, st.where === "under" ? `Room for ${st.target[0] - st.pct} more today` : st.where === "in" ? "Right in today's range" : "Past today's range", { band: st.target });
+    x += tabsRow;
+    x += `<p class="slead">Today's range is <b>${st.target[0]} to ${st.target[1]}</b>, set by your recovery. Your typical training day lands around 55.</p>`;
+    x += `<div class="sec">What added strain</div>${st.parts.length ? `<div class="sparts">${st.parts.map((p) => `<div><span class="pk">${esc(p.k)}</span><span class="pm"><i style="width:${Math.min(100, Math.round((p.v / Math.max(1, st.load)) * 100))}%;background:var(--ember)"></i></span><b class="plate">${Math.round(p.v)}</b></div>`).join("")}</div>` : `<p class="fog sm pad">Nothing yet today. Lifts, practices and Watch activity add to it.</p>`}`;
+    x += `<div class="sec">Last 14 days</div>${histBars("strain", SC.strain)}`;
+    if (!st.watch) x += `<p class="xs dim" style="margin:10px 6px 0">Only what you log in Rep counts right now. With the Watch Shortcut, walks, games and everything else count too.</p>`;
+  } else {
+    const e = S.energy;
+    x += head("Energy bank", e.now, SC.energy, `About ${e.atBed} by bedtime`);
+    x += tabsRow;
+    x += `<div class="ebig">${energyLine(e, 340, 150, 8)}<div class="eaxis"><span>Woke ${clock(e.wake)}</span><span>Bed ${clock(e.bed)}</span></div></div>`;
+    x += `<dl class="meaning"><div><dt>Started at ${e.start}</dt><dd>Your morning recovery score is what you wake up with.</dd></div><div><dt>Drains as you go</dt><dd>A little every waking hour, more for hard training. Today's strain is ${S.strain.pct}.</dd></div><div><dt>Refills overnight</dt><dd>Sleep is the only real recharge, which is why tomorrow's start depends on tonight.</dd></div></dl>`;
+  }
+  return x + `<div style="height:40px"></div>`;
+};
+after.score = () => {};
 
 // ── BODY ─────────────────────────────────────────────
 let bodyMode = "recovery", bodyAll = false;
@@ -653,7 +847,9 @@ VIEWS.body = () => {
   const legend = bodyMode === "recovery"
     ? `<span class="row" style="gap:6px"><i class="dot fresh"></i>Recovered</span><span class="row" style="gap:6px"><i class="dot steady"></i>Recovering</span><span class="row" style="gap:6px"><i class="dot drained"></i>Still worked</span>`
     : `<span>Fewer sets</span><span class="volscale" aria-hidden="true"></span><span>More sets</span>`;
-  return `<header class="top"><div><div class="date">${bodyMode === "recovery" ? `${fresh} of ${sorted.length} muscle groups recovered` : "Hard sets per muscle, last 7 days"}</div><h1>Body</h1></div><a class="orb glass" href="#library" aria-label="Exercise library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h4v16H5zM15 4h4v16h-4zM9 8h6M9 16h6"/></svg></a></header>
+  return `<header class="top"><div><div class="date">${parse(date).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</div><h1>Health</h1></div><button class="orb glass" data-act="watch-sync" aria-label="Get the latest from your Watch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button></header>
+    ${ringsHero(date)}
+    <div class="sec big">Muscles<span class="fog">${bodyMode === "recovery" ? `${fresh} of ${sorted.length} recovered` : "Hard sets, last 7 days"}</span><a class="orb glass sm" href="#library" aria-label="Exercise library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h4v16H5zM15 4h4v16h-4zM9 8h6M9 16h6"/></svg></a></div>
     <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="body-mode" data-v="recovery" aria-pressed="${bodyMode === "recovery"}">Recovery</button><button data-act="body-mode" data-v="volume" aria-pressed="${bodyMode === "volume"}">This week</button></div>
     <div class="bodymap"><figure>${bodySVG("front", fill, true)}<figcaption>Front</figcaption></figure><figure>${bodySVG("back", fill, true)}<figcaption>Back</figcaption></figure></div>
     <div class="row xs fog" style="justify-content:center;gap:14px;margin-top:12px">${legend}</div><p class="xs dim" style="text-align:center;margin-top:6px">Tap a muscle for details.</p>
@@ -913,6 +1109,35 @@ function atlasStatus() {
   if (!Sync.enabled()) return `<span class="st"><i class="dot"></i>Turn on cloud sync to chat</span>`;
   return workerOnline() ? `<span class="st"><i class="dot fresh"></i>Online on your PC</span>` : `<span class="st"><i class="dot steady"></i>Your PC is off. Quick answers now, full replies later</span>`;
 }
+// What the scores say over time, as cards that lead with one number. Only ones with something real to say show up.
+function scoreInsights(date = iso()) {
+  const out = [], add = (d) => { const x = []; for (let i = 0; i < d; i++) x.push(addDays(date, -i)); return x; };
+  const avgOf = (a) => (a.length ? a.reduce((t, v) => t + v, 0) / a.length : null);
+  const ss = (d) => B.sleepScore(d)?.score, H = (d) => B.healthOn(d) || {};
+  const w1 = add(7).map(ss).filter((v) => v != null), w2 = add(14).slice(7).map(ss).filter((v) => v != null);
+  if (w1.length >= 4 && w2.length >= 4) { const a = avgOf(w1), b = avgOf(w2), d = Math.round(a - b); if (Math.abs(d) >= 4) out.push({ tone: d > 0 ? "good" : "watch", stat: `${d > 0 ? "+" : ""}${d}`, unit: "pts", t: `Sleep is trending ${d > 0 ? "up" : "down"}`, d: `7-night average ${Math.round(a)}, ${d > 0 ? "up" : "down"} from ${Math.round(b)}.` }); }
+  const noon = (ms) => { const t = new Date(ms); return (t.getHours() * 60 + t.getMinutes() - 720 + 1440) % 1440; };
+  const on1 = add(7).map((d) => H(d).sl?.on).filter(Boolean).map(noon), on2 = add(21).slice(7).map((d) => H(d).sl?.on).filter(Boolean).map(noon);
+  if (on1.length >= 4 && on2.length >= 5) { const d = Math.round(avgOf(on1) - avgOf(on2)); if (Math.abs(d) >= 20) out.push({ tone: d > 0 ? "watch" : "good", stat: `${d > 0 ? "+" : "−"}${Math.abs(d)}`, unit: "min", t: d > 0 ? "Bedtime is sliding later" : "Falling asleep earlier", d: d > 0 ? "Late nights cost bedtime points and next-day recovery." : "Earlier nights are lifting your bedtime score." }); }
+  const deep = add(7).map((d) => H(d).sl).filter((x) => x?.asleep).map((x) => (x.deep / x.asleep) * 100);
+  if (deep.length >= 4) { const a = Math.round(avgOf(deep)); if (a < 12) out.push({ tone: "watch", stat: `${a}%`, unit: "deep", t: "Deep sleep is light", d: "Cooler room, no caffeine after 2pm, last meal 3 hours before bed." }); else if (a >= 18) out.push({ tone: "good", stat: `${a}%`, unit: "deep", t: "Deep sleep looks strong", d: "That's when most muscle repair happens. Keep the routine." }); }
+  const hv = add(7).map((d) => H(d).hrv).filter(Boolean), base = B.baseline("hrv", addDays(date, -7));
+  if (hv.length >= 4 && base) { const pct = Math.round(((avgOf(hv) - base) / base) * 100); if (Math.abs(pct) >= 7) out.push({ tone: pct > 0 ? "good" : "watch", stat: `${pct > 0 ? "+" : ""}${pct}%`, unit: "HRV", t: pct > 0 ? "HRV is climbing" : "HRV is dipping", d: pct > 0 ? "Your body is handling the training well. Good week to push." : "Stress is stacking up. Protect sleep before adding load." }); }
+  let over = 0, under = 0, n = 0;
+  for (const d of add(7).slice(1)) { const r = B.readiness(d); if (!r) continue; const st = B.strain(d); n++; if (st.where === "over") over++; if (st.where === "under" && r.key === "ready") under++; }
+  if (n >= 4 && over >= 3) out.push({ tone: "warn", stat: `${over}/${n}`, unit: "days", t: "Over your strain range", d: "More than recovery can cover. Take one easier day this week." });
+  else if (n >= 4 && under >= 3) out.push({ tone: "good", stat: `${under}/${n}`, unit: "days", t: "Room to push", d: "You were recovered but under your strain range. Add a set or a session." });
+  const top = L.loggedExercises().map(({ id, name }) => ({ name, h: L.exerciseHistory(id) })).filter((x) => x.h.length >= 2).sort((a, b) => b.h.length - a.h.length)[0];
+  if (top) { const old = top.h.find((x) => daysBetweenIso(x.date, date) <= 35) || top.h[0], now = top.h[top.h.length - 1], d = Math.round(now.e1rm - old.e1rm); if (d > 0 && old !== now) out.push({ tone: "good", stat: `+${d}`, unit: "lb", t: `${top.name} est. max`, d: `Up ${Math.round((d / old.e1rm) * 100)}% since ${parse(old.date).toLocaleDateString([], { month: "short", day: "numeric" })}. The plan is working.` }); }
+  const tm = B.tomorrow(date); if (tm && tm.best.score - tm.usual.score >= 4) out.push({ tone: "info", stat: `${tm.best.score}`, unit: "tomorrow", t: `Sleep ${B.hm(tm.targetMin)} tonight`, d: `Recovery tomorrow: ${tm.best.score} instead of ${tm.usual.score} on your usual sleep.` });
+  return out;
+}
+const daysBetweenIso = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const addDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() + n); return iso(x); };
+// Atlas's cards from your PC: a JSON list of { stat, unit, t, d, tone }
+function atlasCards() { const n = atlasNote("cards"); if (!n) return []; try { const a = JSON.parse(n.body); return Array.isArray(a) ? a.filter((c) => c && c.t).slice(0, 4) : []; } catch { return []; } }
+// first sentence big, the rest quiet: never a wall of text
+function leadSplit(t) { const m = String(t).match(/^(.+?[.!?])\s+(.+)$/s); return m ? [m[1], m[2]] : [String(t), ""]; }
 VIEWS.coach = () => {
   const r = B.readiness(), ins = L.insights(iso());
   const wk = (get().notes || []).filter((n) => n.topic === "week" && Date.now() - new Date(n.at).getTime() < 7 * 864e5).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
@@ -920,14 +1145,18 @@ VIEWS.coach = () => {
   // cards you swipe through: the weekly check-in, Atlas's notes, then what the app spotted in your data
   const cards = [
     ...(wk ? [{ tone: "fresh", t: "Your week", d: wk.body, k: "week" }] : []),
+    ...atlasCards(),
+    ...scoreInsights(),
     ...topical.map((n) => ({ tone: "fresh", t: n.topic === "body" ? "Recovery" : "Progress", d: n.body })),
     ...ins.map((n) => ({ tone: n.tone, t: n.t, d: n.d })),
-  ];
+  ].slice(0, 8);
+  const [lead, restTxt] = leadSplit(today ? today.body : atlasLine(r)), S = scoresNow();
   atlas.cards = cards;
   const thinking = threadMsgs().slice(-1)[0]?.role === "user";
   return `<header class="athead"><span class="orbig ${thinking && workerOnline() ? "thinking" : ""}" aria-hidden="true"></span><div class="grow"><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div>${threadMsgs().length ? `<button class="orb glass" data-act="atlas-new" aria-label="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ""}</header>
-    <section class="brief"><div class="nk">Today's read</div><p>${esc(today ? today.body : atlasLine(r))}</p></section>
-    ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""}" data-act="atlas-card" data-v="${k}"><i class="tn" aria-hidden="true"></i><b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
+    <section class="brief"><div class="nk">Today's read</div><p class="lead">${esc(lead)}</p>${restTxt ? `<p class="rest">${esc(restTxt)}</p>` : ""}
+      <div class="bscores">${[["sleep", "Sleep", S.sleep?.score, SC.sleep], ["recovery", "Recovery", S.rec?.score, recCol(S.rec)], ["strain", "Strain", S.strain.pct, SC.strain], ["energy", "Energy", S.energy.now, SC.energy]].map(([k, n, v, c]) => `<a href="#score/${k}" style="--rc:${c}"><i></i>${n}<b class="plate">${v ?? "–"}</b></a>`).join("")}</div></section>
+    ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""} ${c.stat ? "hasstat" : ""}" data-act="atlas-card" data-v="${k}">${c.stat ? `<span class="istat plate">${esc(c.stat)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</span>` : `<i class="tn" aria-hidden="true"></i>`}<b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
     <div class="thread" id="thread">${threadHTML()}</div>
     <div class="hscroll suggest">${suggestions().map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <button class="link" data-act="ask">Open in the Claude app instead</button>`;
@@ -1153,30 +1382,33 @@ VIEWS.watch = () => {
   const k = get().settings.syncKey || "", url = `${Sync.SUPABASE_URL}/rest/v1/rpc/health_upsert`;
   const copyRow = (label, val) => `<div class="fld" style="display:block"><div class="xs fog">${label}</div><div class="row" style="margin-top:4px"><code class="grow" style="font:12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all">${esc(val)}</code><button class="chip" style="min-height:36px" data-act="copy" data-v="${esc(val)}">Copy</button></div></div>`;
   const step = (n, t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
-  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch auto-sync</h1>
-    <p class="fog" style="margin:0 4px 14px">Wear your Watch to bed. Each morning an iPhone Shortcuts automation sends last night's numbers to Rep, with no taps. Rep then sets today's readiness, and readiness decides how hard today's workout is.</p>
-    <div class="sec">What the numbers mean for you</div>
+  const last = Object.entries(get().health).filter(([, h]) => h.src && h.src !== "manual").sort().pop();
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 15 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch sync</h1>
+    <p class="fog" style="margin:0 4px 14px">One shortcut sends your Watch data to Rep: last night's sleep stages, HRV, resting heart rate and today's activity. Two automations run it every morning and evening with no taps, and the refresh button on Health runs it any time.</p>
+    ${last ? `<p class="okline"><i class="dot fresh"></i>Last Watch data: ${esc(parse(last[0]).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }))}${last[1].sl ? ", with sleep stages" : ", without sleep stages yet"}</p>` : ""}
+    <div class="sec">What each score means</div>
     <dl class="meaning">
-      <div><dt>HRV</dt><dd><b>How recovered your nervous system is.</b> The number by itself means nothing, since everyone's is different. What matters is today against your own last 3 weeks, so Rep shows it as "+7" or "−9" vs your normal. Above normal: push. Well below for 2 or more days: back off and sleep.</dd></div>
-      <div><dt>Resting heart rate</dt><dd><b>Stress and fatigue.</b> 5 or more beats above your normal usually means you're run down, getting sick or under-slept. Rep lowers readiness when it creeps up.</dd></div>
-      <div><dt>Sleep</dt><dd><b>The biggest one for muscle.</b> Rep compares it with your target of ${plan().rules.sleepTarget || 8.5} hours. Short nights cost reps and slow recovery.</dd></div>
-      <div><dt>What Rep does with it</dt><dd>Ready to push: top of your rep ranges. Train steady: the plan as written. Recover first: half sets and no PR attempts. Atlas reads the same numbers for its notes.</dd></div>
+      <div><dt>Sleep</dt><dd><b>Apple's Sleep Score, rebuilt.</b> Apple doesn't let apps read it, so Rep scores the same things the same way: time asleep (50), falling asleep at your usual time (30) and wake-ups (20). Type Apple's number on the Sleep page any night and Rep corrects itself.</dd></div>
+      <div><dt>About HRV</dt><dd><b>Useful as a trend, not a daily verdict.</b> Apple Watch takes HRV in short spot checks, so one morning's number is noisy. Rep averages the last 3 days and compares that with your own 3-week normal. A drop that lasts several days means real fatigue or stress; one low day usually doesn't.</dd></div>
+      <div><dt>Recovery</dt><dd><b>Ready to train?</b> HRV and resting heart rate against your own last 3 weeks, plus sleep, soreness and the last 48 hours of training. It sets how hard today's workout is.</dd></div>
+      <div><dt>Strain</dt><dd><b>How hard today was</b>, from 0 to 100. Lifts and practices you log plus everything the Watch saw. Your recovery sets today's target range.</dd></div>
+      <div><dt>Energy bank</dt><dd><b>Your battery.</b> You wake up at your recovery score; every hour awake and every hard session drains it; only sleep refills it.</dd></div>
     </dl>
-    <p class="xs dim" style="margin:8px 4px 0">The "vs your normal" comparisons start after 3 nights and get sharper over 3 weeks.</p>
-    ${k ? "" : `<div style="margin-bottom:12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
+    ${k ? "" : `<div style="margin:14px 0 12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
     <div class="sec">You'll paste these into the shortcut</div><div class="list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
-    <div class="sec">Build the shortcut</div><ol class="steps">
-      ${step(1, "Open Shortcuts, then Automation, then New Automation", "Choose <b>Time of Day</b>, set 8:00 AM, <b>Daily</b>, and pick <b>Run Immediately</b> (turn off Notify When Run). Then tap <b>New Blank Automation</b>.")}
-      ${step(2, "Sleep", "Add <b>Find Health Samples</b>: type <b>Sleep Analysis</b>, Start Date is in the last <b>1 day</b>, and Value is not <b>In Bed</b> or <b>Awake</b>. Add <b>Get Details of Health Samples → Duration</b>, then <b>Calculate Statistics → Sum</b>.")}
-      ${step(3, "HRV", "Add <b>Find Health Samples</b>: type <b>Heart Rate Variability</b>, Start Date in the last <b>1 day</b>. Then <b>Calculate Statistics → Average</b>.")}
-      ${step(4, "Resting heart rate", "Add <b>Find Health Samples</b>: type <b>Resting Heart Rate</b>, sort by Start Date, Latest First, limit <b>1</b>.")}
-      ${step(5, "Optional: food from Mist", "Turn on Apple Health in Mist's settings first. Add <b>Find Health Samples</b> for <b>Dietary Energy</b> and for <b>Protein</b> from yesterday, each with <b>Calculate Statistics → Sum</b>.")}
-      ${step(6, "Build the message", "Add a <b>Dictionary</b> with: <b>p_key</b> = your sync key, and <b>p_rows</b> = a dictionary with <b>sleep</b>, <b>hrv</b>, <b>rhr</b> (and <b>kcal</b>, <b>protein</b>) set to the results above. Tap each value and pick the matching result.")}
-      ${step(7, "Send it", "Add <b>Get Contents of URL</b>: paste the URL, Method <b>POST</b>, add the header <b>apikey</b> with the key above, Request Body <b>JSON</b> → choose the Dictionary.")}
-      ${step(8, "Test", "Tap the play button. If it shows a number like 1, it worked. Open Rep and your sleep and HRV appear on Today.")}</ol>
-    <p class="xs dim" style="margin:10px 6px 0">Sleep can come through in hours, minutes or seconds. Rep figures out which. Your sync key is like a password, so don't share screenshots of it.</p>`;
+    <div class="sec">Make the shortcut</div><ol class="steps">
+      ${step(1, "New shortcut called Rep Health", "In Shortcuts, tap <b>+</b> and name it exactly <b>Rep Health</b>. The refresh button in Rep looks for that name.")}
+      ${step(2, "Sleep stages", "Add <b>Find Health Samples</b>: type <b>Sleep Analysis</b>, Start Date <b>is in the last 1 day</b>, sort by <b>Start Date</b>, <b>Oldest First</b>. Then <b>Repeat with Each</b>, and inside it a <b>Text</b> action: <b>Value</b>;<b>Start Date</b>;<b>End Date</b> with semicolons between. Tap each date and set its format to <b>ISO 8601</b> with time. After <b>End Repeat</b>, add <b>Combine Text</b> with <b>New Lines</b>.")}
+      ${step(3, "Hours asleep", "Add <b>Find Health Samples</b>: <b>Sleep Analysis</b>, last 1 day, Value is not <b>In Bed</b> or <b>Awake</b>. Then <b>Get Details → Duration</b> and <b>Calculate Statistics → Sum</b>.")}
+      ${step(4, "HRV and resting heart rate", "<b>Find Health Samples</b> for <b>Heart Rate Variability</b> in the last 1 day, then <b>Calculate Statistics → Average</b>. Then <b>Find Health Samples</b> for <b>Resting Heart Rate</b>, Latest First, limit 1.")}
+      ${step(5, "Today's activity", "Three more <b>Find Health Samples</b>, all with Start Date <b>is today</b>: <b>Active Energy</b> → Sum, <b>Exercise Time</b> → Sum, and <b>Heart Rate</b> → Average and a second Calculate Statistics → Maximum.")}
+      ${step(6, "Build the message", "Add a <b>Dictionary</b>: <b>p_key</b> = your sync key, and <b>p_rows</b> = a dictionary with <b>sleep_samples</b> (step 2), <b>sleep</b> (step 3), <b>hrv</b>, <b>rhr</b>, <b>active</b>, <b>exmin</b>, <b>hravg</b>, <b>hrmax</b>. Optional, from Mist: <b>kcal</b> and <b>protein</b>.")}
+      ${step(7, "Send it", "<b>Get Contents of URL</b>: paste the URL, Method <b>POST</b>, header <b>apikey</b> with the key above, Request Body <b>JSON</b> → the Dictionary.")}
+      ${step(8, "Come back to Rep afterwards", "Add <b>If</b> Shortcut Input <b>is</b> <b>open</b>, and inside it <b>Open URLs</b> with <code>${esc(WEBAPP)}</code>. That way the refresh button brings you straight back, but the automations stay silent.")}
+      ${step(9, "Run it twice a day", "In <b>Automation</b>, make two <b>Time of Day</b> automations, <b>8:00 AM</b> and <b>9:00 PM</b>, daily, <b>Run Immediately</b>, each with one action: <b>Run Shortcut → Rep Health</b>.")}
+      ${step(10, "Test", "Tap play on Rep Health. A number like 1 means it worked. Open Rep: your rings fill in.")}</ol>
+    <p class="xs dim" style="margin:10px 6px 0">Your sync key is like a password, so don't share screenshots of it. Sleep can come through in hours, minutes or seconds; Rep works out which.</p>`;
 };
-
 // ── HOME SCREEN WIDGET (Scriptable) ──────────────────
 let widgetSrc = null;
 const widgetScript = () => widgetSrc && widgetSrc.replace('const KEY = "";', `const KEY = "${get().settings.syncKey || ""}";`);
@@ -1305,7 +1537,9 @@ document.addEventListener("click", (ev) => {
     case "len": D.settings.fullDay = v === "1"; save(); keepScroll(render); break;
     case "checkin": if (D.active) { confirmSheet("A workout's in progress", "Finish or discard it before starting another.", "Go to workout", () => (location.hash = "workout"), false); break; } openCheckin(el.dataset.key); break;
     case "checkin-only": openCheckin(null); break;
-    case "ready-detail": readyDetail(); break;
+    case "ready-detail": location.hash = "score/recovery"; break;
+    case "apple-sleep": { const v = $("#appleSleep").value, d = iso(), h = (D.health[d] ||= {}); if (v === "") delete h.apple; else h.apple = Math.max(0, Math.min(100, Math.round(+v))); save(); Sync.sendHealth([{ date: d, apple_sleep: h.apple ?? null, src: "manual" }]).catch(() => {}); haptic(); toast(v === "" ? "Using Rep's estimate" : "Matched to Apple"); keepScroll(render); break; }
+    case "watch-sync": { haptic(); location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Rep Health")}&input=text&text=open`; break; }
     case "open-routine": location.hash = `routine/${el.dataset.key}`; break;
     case "ci-area": ci.areas = ci.areas.includes(v) ? ci.areas.filter((a) => a !== v) : [...ci.areas, v]; el.setAttribute("aria-pressed", ci.areas.includes(v)); reSheet("#ciDyn", ciDyn()); break;
     case "ci-sleep": ci.sleep = Math.min(12, Math.max(3, ci.sleep + +v)); $("#ciSleep").textContent = `${ci.sleep.toFixed(1)}h`; reSheet("#ciDyn", ciDyn()); break;
@@ -1349,7 +1583,15 @@ document.addEventListener("click", (ev) => {
       el.setAttribute("aria-checked", list.has(id)); if (list.has(id)) haptic(); const n = plan().sessions[arg].ex.length;
       $("#rcount").textContent = `${list.size} of ${n}`; if (list.size === n) toast("Routine done"); break;
     }
-    case "hold": startRest(+v, el.dataset.n); break;
+    case "hold": startRest(+v, el.dataset.n, null, null, "Hold"); break;
+    case "rf-start": rfStart(arg); scrollTo(0, 0); break;
+    case "rf-go": rfPhase("lead", 3); break;
+    case "rf-pause": if (rf.phase === "hold") { clearInterval(rf.timer); beep(); rfAdvance(); } else { clearInterval(rf.timer); rfPhase("hold", plan().sessions[rf.key].ex[rf.i].secs); } break;
+    case "rf-next": rfAdvance(); break;
+    case "rf-skip": { const S = plan().sessions[rf.key]; clearInterval(rf.timer); rf.step = stepsOf(S.ex[rf.i]).n - 1; rf.phase = "idle"; const ticks = get().checks[`${iso()}:${rf.key}`] || []; const nx = S.ex.findIndex((x, k) => k > rf.i && !ticks.includes(x.id)); if (nx < 0) { rf.phase = "done"; } else { rf.i = nx; rf.step = 0; } render(); break; }
+    case "rf-exit": clearInterval(rf?.timer); rf = null; render(); break;
+    case "rf-close": clearInterval(rf?.timer); rf = null; location.hash = "today"; break;
+    case "rest-mini": $("#rest").classList.toggle("mini"); haptic(); break;
     case "back": history.length > 1 ? history.back() : (location.hash = "today"); break;
     case "load-log": loadSheet(el.dataset.ev); break;
     case "ld-kind": ld.kind = v; if (v === "game") ld.min = Math.max(ld.min, 80); reSheet("#ldBody", loadHTML()); break;
@@ -1440,6 +1682,8 @@ document.addEventListener("input", (ev) => {
   if (a === "bd-reps") bd.S.ex[+t.dataset.i].reps = t.value;
   if (a === "about") { get().settings.about = t.value; saveSoon(); Sync.saveAbout(t.value); }
 });
+// a light tap under your thumb for anything that switches what you're looking at
+document.addEventListener("click", (ev) => { if (ev.target.closest(".seg button, .sctabs a, .rcell, .mring, .bscores a, .ebank, .rfsegs, .tabs a")) haptic(); }, true);
 document.addEventListener("keydown", (ev) => { if ((ev.key === " " || ev.key === "Enter") && ["rtick", "ex-open", "photo", "muscle"].includes(ev.target.dataset?.act)) { ev.preventDefault(); ev.target.click(); } });
 
 let lastDay = iso();
@@ -1475,6 +1719,7 @@ Sync.setWidgetSource(() => {
   const rc = B.recap(date), h = B.healthOn(date) || {};
   return { at: Date.now(), date, ready: r ? { date, score: r.score, key: BAND[r.key], t: r.t } : null, week: L.weekCount(date), planned: L.plannedLiftsPerWeek(), streak: L.streak(date),
     lastLift: ls.length ? ls[ls.length - 1].date : null, days, ex, heat, strength, sets: rc.sets, prs: rc.prs.length, atlas: atlasLine(r), sleepTarget: P.rules.sleepTarget || 8, sleep: h.sleep || null, hrv: h.hrv || null,
+    scores: (() => { try { const S = scoresNow(date); return { sleep: S.sleep?.score ?? null, sleepParts: S.sleep?.parts?.map((p) => `${p.k} ${Math.round(p.v)}/${p.max} (${p.d})`) || [], stages: S.sleep?.sl ? { deep: S.sleep.sl.deep, rem: S.sleep.sl.rem, core: S.sleep.sl.core, awake: S.sleep.sl.awake, wakeups: S.sleep.sl.wakeups } : null, recovery: S.rec?.score ?? null, strain: S.strain.pct, strainTarget: S.strain.target, energyNow: S.energy.now, energyAtBed: S.energy.atBed }; } catch { return null; } })(),
     forecast: (() => { const st = L.strengthToday(date), tm = B.tomorrow(date); return { strengthPct: st ? Math.round(st.pct * 100) : null, learnedFrom: st?.n || 0, tomorrowUsual: tm?.usual.score ?? null, tomorrowWithTargetSleep: tm?.best.score ?? null, usualSleepMin: tm ? Math.round(tm.usualMin) : null }; })() };
 });
 

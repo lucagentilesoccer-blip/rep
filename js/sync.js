@@ -2,6 +2,7 @@
 // sync key (made on your phone, never in this public code). The URL and publishable key below are
 // public by design: without your sync key they can't read or write anything.
 import { get, save, onSave, iso } from "./store.js";
+import { parseSleep } from "./sleep.js";
 
 export const SUPABASE_URL = "https://yifgdxcmcaiqnojtqzft.supabase.co";
 export const SUPABASE_KEY = "sb_publishable_SAcDe3rORrvObMdXpgpFnA_rxwhNtkz";
@@ -53,7 +54,15 @@ export async function syncNow() {
     const res = await rpc("rep_pull", { p_key: key });
     mergeIn(res?.data);
     const D = get();
-    for (const h of res?.health || []) { const cur = D.health[h.date] || {}; D.health[h.date] = { ...cur, ...Object.fromEntries(Object.entries({ sleep: h.sleep, hrv: h.hrv, rhr: h.rhr, steps: h.steps, active: h.active, kcal: h.kcal, protein: h.protein }).filter(([, v]) => v != null).map(([k, v]) => [k, +v])), src: h.src || "sync" }; }
+    for (const h of res?.health || []) {
+      const cur = D.health[h.date] || {}, x = h.x || {}, num = (v) => (v == null || v === "" || !Number.isFinite(+v) ? null : +v);
+      const row = { sleep: h.sleep, hrv: h.hrv, rhr: h.rhr, steps: h.steps, active: h.active, kcal: h.kcal, protein: h.protein,
+        exMin: num(x.exmin), hrAvg: num(x.hravg), hrMax: num(x.hrmax), apple: num(x.apple_sleep) };
+      const next = { ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, +v])), src: h.src || "sync" };
+      // raw sleep samples become one compact night summary (stages, wake-ups, when you fell asleep); the raw text isn't kept
+      if (x.sleep_samples) { const sl = parseSleep(x.sleep_samples); if (sl) { next.sl = sl; if (!next.sleep) next.sleep = sl.asleep; } }
+      D.health[h.date] = next;
+    }
     D.schedule = res?.schedule || [];
     D.notes = res?.notes || [];
     if (typeof res?.about === "string") D.settings.about = res.about; // your About me lives in your database

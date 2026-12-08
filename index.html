@@ -20,18 +20,23 @@
 <main id="app"></main>
 
 <div class="rest glass" id="rest" role="timer" aria-live="off">
-  <div class="clockring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="5"/><circle id="restArc" cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="0"/></svg></div>
-  <div class="grow"><div class="lab" id="restLab">Rest</div><div class="t plate" id="restT">0:00</div></div>
-  <button data-act="rest-adj" data-v="-15" aria-label="15 seconds less">−15</button>
-  <button data-act="rest-adj" data-v="15" aria-label="15 seconds more">+15</button>
-  <button data-act="rest-skip">Skip</button>
+  <button class="rgrip" data-act="rest-mini" aria-label="Make the timer smaller or bigger"><i></i></button>
+  <div class="rhead"><span class="rkind" id="restKind">Rest</span><span class="lab" id="restLab">Rest</span></div>
+  <div class="rbody">
+    <div class="clockring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="4"/><circle id="restArc" cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="0"/></svg><div class="t plate" id="restT">0:00</div></div>
+    <div class="rctl">
+      <button data-act="rest-adj" data-v="-15" aria-label="15 seconds less">−15</button>
+      <button data-act="rest-skip" class="rskip">Skip</button>
+      <button data-act="rest-adj" data-v="15" aria-label="15 seconds more">+15</button>
+    </div>
+  </div>
   <div class="ratlas" id="restAtlas"></div>
 </div>
 
 <nav class="tabs glass pill" id="tabs" aria-label="Sections">
   <i class="ind" aria-hidden="true"></i>
   <a href="#today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 7v10M17.5 7v10M3.5 10v4M20.5 10v4M6.5 12h11"/></svg><span class="lb">Today</span></a>
-  <a href="#body" data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M5 9l7 1.5L19 9M12 10.5V15m0 0l-3 6m3-6l3 6"/></svg><span class="lb">Body</span></a>
+  <a href="#body" data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 12.6A5 5 0 0 0 12 6.3a5 5 0 0 0-8.4 6.3L12 20.5l3.2-3.4"/><path d="M14 13.5h2l1.3-2.5 1.7 4 1-1.5H22"/></svg><span class="lb">Health</span></a>
   <a href="#progress" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-9"/><path d="M15 7h5v5"/></svg><span class="lb">Progress</span></a>
   <a href="#coach" data-tab="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/></svg><span class="lb">Atlas</span></a>
 </nav>

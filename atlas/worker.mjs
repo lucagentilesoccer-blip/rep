@@ -73,6 +73,7 @@ async function brief(w) {
     `WATCH DATA\n${health.join("\n") || "(none)"}`,
     `SORENESS CHECK-INS\n${checkins.join("\n") || "(none)"}`,
     `PRACTICES AND GAMES LOGGED\n${loads.join("\n") || "(none)"}`,
+    `SCORES TODAY (0-100): ${wid.scores ? `sleep ${wid.scores.sleep ?? "?"} [${(wid.scores.sleepParts || []).join("; ")}]${wid.scores.stages ? `, stages deep ${wid.scores.stages.deep}m REM ${wid.scores.stages.rem}m core ${wid.scores.stages.core}m awake ${wid.scores.stages.awake}m, ${wid.scores.stages.wakeups} wake-ups` : ""}; recovery ${wid.scores.recovery ?? "?"}; strain ${wid.scores.strain} (today's target ${wid.scores.strainTarget?.join(" to ")}); energy bank ${wid.scores.energyNow} now, about ${wid.scores.energyAtBed} by bedtime` : "(none yet)"}`,
     `FORECAST (from Watch data and the user's own history): ${wid.forecast ? `strength today ${wid.forecast.strengthPct ?? "?"}% vs usual (${wid.forecast.learnedFrom >= 6 ? `learned from ${wid.forecast.learnedFrom} lift days` : "starting guess, not learned yet"}); tomorrow's readiness ${wid.forecast.tomorrowUsual ?? "?"} with usual sleep, ${wid.forecast.tomorrowWithTargetSleep ?? "?"} with target sleep` : "(none yet)"}`,
     `STRENGTH (estimated max, 4-week change): ${(wid.strength || []).map((x) => `${x.n} ${x.now} lb (${x.ch >= 0 ? "+" : ""}${x.ch})`).join(", ") || "(not enough data)"}`,
     `PROGRAM SESSIONS: ${sessionsList.join(" | ")}`,
@@ -90,7 +91,7 @@ const ACTIONS = `Reply with ONLY a JSON object, no other text:
 {"reply": "<your message>",
  "actions": [ ...optional, only when the user asks to change or log something, or a change is clearly needed... ]}
 How the reply looks in the app:
-- Open with the answer in 1 or 2 short sentences. For a quick question, that's the whole reply.
+- Open with the answer in 1 or 2 short sentences (under 35 words). For a quick question, that's the whole reply. Never write a paragraph longer than 2 sentences.
 - For a plan, a review or advice about several lifts, follow with sections. Each starts with "## <short title>" on its own line
   (an exercise name, "Sleep", "Next week"...). Under it, '- Label: value' lines become neat stat rows (e.g. "- Last week: 135 × 10, 10, 9",
   "- Today: 140 lb"), then at most one short sentence of why. Two to four sections at most.
@@ -132,16 +133,20 @@ async function insights(w, kind) {
   const ask = kind === "week"
     ? `Write my weekly check-in. Review this week against the plan: lifts done, progress on main lifts, sleep, soreness, practices and games. Then say what to change next week, if anything. 4 to 7 short sentences or '- ' lines.`
     : `Write three short insights, one for each screen of my app. Each is 1 or 2 sentences, specific to my data, with the why.
-- "today": what matters most for today's training
+- "today": what matters most for today's training. First sentence under 12 words and punchy (it's shown as a headline);
+  at most one more short sentence.
 - "body": recovery, soreness and sleep
 - "progress": strength trends, consistency, what's working or stalling
+- "cards": 2 or 3 insight cards for the Atlas screen, each { "stat": a short number like "+8%", "7h40", "3/5", "unit": 1 word,
+  "t": title under 6 words, "d": one line under 16 words with the why or what to do, "tone": "good" | "watch" | "warn" | "info" }.
+  Only real patterns from the data (sleep, HRV trend, strain vs recovery, strength trends, consistency). No generic tips.
 - "lift": if there's a lift today, one short cue per exercise on today's list, shown under it during the workout (under 20 words each:
   what to aim for today given last time, effort and readiness, or a form focus). Keys are the exact exercise names. {} if no lift.`;
-  const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "...", "lift": {"<exercise name>": "<cue>"}}`;
+  const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "...", "cards": [{"stat": "...", "unit": "...", "t": "...", "d": "...", "tone": "..."}], "lift": {"<exercise name>": "<cue>"}}`;
   const j = parseJSON(await runClaude(`${fmt}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== TASK ===\n${ask}`));
   if (!j) throw new Error("insights: no JSON");
   for (const [topic, body] of Object.entries(j)) {
-    const text = topic === "lift" && body && typeof body === "object" ? (Object.keys(body).length ? JSON.stringify(body) : "") : typeof body === "string" ? body.trim() : "";
+    const text = (topic === "lift" || topic === "cards") && body && typeof body === "object" ? (Object.keys(body).length ? JSON.stringify(body) : "") : typeof body === "string" ? body.trim() : "";
     if (text) await rpc("atlas_note", { p_token: CFG.token, p_topic: topic, p_body: text.slice(0, 1200) });
   }
   log("wrote", kind, Object.keys(j).join(","));

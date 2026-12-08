@@ -40,9 +40,14 @@ function baseline(key, date, days = 21) {
 // sim = { h, ck } to ask "what would readiness be with these numbers?" (used for tomorrow's forecast)
 export function readiness(date = iso(), sim = null) {
   const P = plan(), h = (sim ? sim.h : healthOn(date)) || {}, parts = [];
-  if (h.sleep != null) parts.push({ k: "Sleep", w: 0.35, s: clamp((h.sleep / 60 / P.rules.sleepTarget) * 100, 0, 100), v: hm(h.sleep), d: h.sleep / 60 >= P.rules.sleepTarget ? "On target" : `${(P.rules.sleepTarget - h.sleep / 60).toFixed(1)} h short` });
+  // with a full night from the Watch, the sleep score (duration, bedtime, wake-ups) stands in for plain hours
+  const ss = sim ? null : sleepScore(date);
+  if (h.sleep != null) parts.push({ k: "Sleep", w: 0.35, s: ss && !ss.est ? ss.score : clamp((h.sleep / 60 / P.rules.sleepTarget) * 100, 0, 100), v: hm(h.sleep), d: ss && !ss.est ? `Sleep score ${ss.score}` : h.sleep / 60 >= P.rules.sleepTarget ? "On target" : `${(P.rules.sleepTarget - h.sleep / 60).toFixed(1)} h short` });
   const bh = baseline("hrv", date);
-  if (h.hrv != null) parts.push({ k: "HRV", w: 0.25, s: bh ? clamp(60 + ((h.hrv - bh) / (bh * 0.25)) * 40, 0, 100) : 70, v: `${Math.round(h.hrv)} ms`, d: bh ? delta(h.hrv, bh, "ms") : "Building your baseline" });
+  // Apple Watch HRV is spot readings and noisy night to night, so the score uses a 3-day average against your
+  // 3-week normal (the trend is what research finds useful), and gives it a bit less weight than sleep.
+  const hv3 = sim ? [h.hrv].filter((v) => v != null) : [0, 1, 2].map((i) => healthOn(addDays(date, -i))?.hrv).filter((v) => v != null), hva = hv3.length ? avg(hv3) : null;
+  if (h.hrv != null) parts.push({ k: "HRV", w: 0.2, s: bh ? clamp(60 + ((hva - bh) / (bh * 0.25)) * 40, 0, 100) : 70, v: `${Math.round(h.hrv)} ms`, d: bh ? `${delta(hva, bh, "ms")}${hv3.length > 1 ? ", 3-day avg" : ""}` : "Building your baseline" });
   const br = baseline("rhr", date);
   if (h.rhr != null) parts.push({ k: "Resting HR", w: 0.15, s: br ? clamp(60 - ((h.rhr - br) / (br * 0.08)) * 40, 0, 100) : 70, v: `${Math.round(h.rhr)} bpm`, d: br ? delta(h.rhr, br, "bpm") : "Building your baseline" });
   const ck = sim ? sim.ck : get().checkins.filter((c) => c.date === date).pop();
@@ -57,7 +62,9 @@ export function readiness(date = iso(), sim = null) {
 }
 const hm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const delta = (v, b, u) => { const d = Math.round(v - b); return d === 0 ? "At your baseline" : `${d > 0 ? "+" : ""}${d} ${u} vs your normal`; };
-export { hm, baseline };
+// 2m, 45m, 1h 05
+const dur = (m) => (m < 60 ? `${Math.round(m)}m` : hm(m));
+export { hm, baseline, dur };
 
 // ── Tomorrow's readiness, before it happens ──────────
 // Tonight's sleep is the one number you still control, so tomorrow is forecast twice: sleeping like you usually do
@@ -75,6 +82,91 @@ export function tomorrow(date = iso()) {
   const usual = readiness(t, { h: { sleep: usualMin, hrv, rhr }, ck }), best = readiness(t, { h: { sleep: Math.max(targetMin, usualMin), hrv, rhr }, ck });
   if (!usual || !best) return null;
   return { date: t, usual, best, usualMin, targetMin };
+}
+
+// ── The four scores ──────────────────────────────────
+// Sleep: Apple's own Sleep Score can't be read by any app, so Rep rebuilds it from the same raw data with a formula
+// fitted to Apple's per-night scores (duration 50, bedtime 30, interruptions 20). When you type Apple's real score on
+// a night, Rep learns the gap and corrects for it on every other night.
+const noonMin = (ms) => { const d = new Date(ms); return (d.getHours() * 60 + d.getMinutes() - 720 + 1440) % 1440; };
+function sleepRaw(date) {
+  const h = healthOn(date); if (!h) return null;
+  const sl = h.sl, hours = (sl ? sl.asleep : h.sleep || 0) / 60;
+  if (!hours) return null;
+  const D = clamp(50 - 1.25 * Math.pow(Math.max(0, 8.8 - hours), 2.5), 0, 50);
+  if (!sl) return { D, B: 26, I: 18.5, est: true, hours };
+  const prev = []; for (let i = 1; i <= 21 && prev.length < 13; i++) { const p = healthOn(addDays(date, -i)); if (p?.sl?.on) prev.push(noonMin(p.sl.on)); }
+  const late = prev.length ? noonMin(sl.on) - avg(prev) : 0;
+  const B = clamp(30 - 0.14 * Math.pow(Math.max(0, late - 13), 1.1), 0, 30);
+  const I = clamp(20 - 0.5 * Math.max(0, sl.wakeups - 1), 0, 20);
+  return { D, B, I, est: false, hours, late: Math.round(late), base: prev.length, sl };
+}
+export function sleepCalibration(date = iso()) {
+  const gaps = [];
+  for (let i = 0; i < 40 && gaps.length < 10; i++) { const d = addDays(date, -i), h = healthOn(d); if (h?.apple && h.sl) { const r = sleepRaw(d); if (r) gaps.push(h.apple - (r.D + r.B + r.I)); } }
+  if (!gaps.length) return { off: 0, n: 0 };
+  const g = [...gaps].sort((a, b) => a - b);
+  return { off: clamp(g[Math.floor(g.length / 2)], -15, 15), n: gaps.length };
+}
+export function sleepScore(date = iso()) {
+  const h = healthOn(date), r = sleepRaw(date); if (!r) return h?.apple ? { score: h.apple, apple: true, parts: [] } : null;
+  const cal = sleepCalibration(date), raw = r.D + r.B + r.I;
+  const score = h.apple ? Math.round(h.apple) : Math.round(clamp(raw + (r.est ? 0 : cal.off), 0, 100));
+  const band = score >= 96 ? "Very high" : score >= 81 ? "High" : score >= 61 ? "OK" : score >= 41 ? "Low" : "Very low";
+  const parts = [
+    { k: "Duration", max: 50, v: r.D, d: `${hm(r.hours * 60)} asleep` },
+    { k: "Bedtime", max: 30, v: r.B, d: r.est ? "Needs sleep stages from the Watch" : !r.base ? "Building your average" : Math.abs(r.late) < 10 ? "Right on your usual time" : `${dur(Math.abs(r.late))} ${r.late > 0 ? "later" : "earlier"} than usual` },
+    { k: "Interruptions", max: 20, v: r.I, d: r.est ? "Needs sleep stages from the Watch" : `${r.sl.wakeups} wake-up${r.sl.wakeups === 1 ? "" : "s"}, ${r.sl.awake}m awake` },
+  ];
+  return { score, band, parts, est: r.est, apple: !!h.apple, cal, sl: r.sl || null, hours: r.hours };
+}
+
+// Strain: how hard today was, 0 to 100. Logged lifts and practices plus what the Watch saw, scaled to your own
+// typical training day (that lands near 55). The target band comes from recovery: more recovered, more strain.
+export function strainLoad(date) {
+  const logged = loadOn(date), h = healthOn(date) || {};
+  const watch = h.active ? h.active * 0.9 : h.exMin ? h.exMin * 5 : 0;
+  return { logged, watch, total: Math.max(logged, watch) + 0.25 * Math.min(logged, watch) };
+}
+export function strain(date = iso()) {
+  const days = []; for (let i = 1; i <= 28; i++) { const t = strainLoad(addDays(date, -i)).total; if (t > 60) days.push(t); }
+  const typical = days.length >= 3 ? avg(days) : 520, k = Math.max(250, typical * 1.2);
+  const L = strainLoad(date), pct = Math.round(100 * (1 - Math.exp(-L.total / k)));
+  const rec = readiness(date), mid = rec ? 22 + rec.score * 0.55 : 55, target = [Math.round(mid - 10), Math.round(mid + 10)];
+  const parts = [];
+  for (const s of lifts()) if (s.date === date) parts.push({ k: s.title || "Lift", v: Math.round(Math.max(20, ((s.endedAt || s.startedAt) - s.startedAt) / 6e4) * 7) });
+  for (const l of get().loads) if (l.date === date) parts.push({ k: l.label || l.kind || "Session", v: l.min * l.rpe });
+  if (L.watch > L.logged) parts.push({ k: "Other Watch activity", v: Math.round(L.watch - L.logged) });
+  const where = pct < target[0] ? "under" : pct > target[1] ? "over" : "in";
+  return { pct, target, where, parts, load: Math.round(L.total), typical: Math.round(typical), watch: !!(healthOn(date)?.active || healthOn(date)?.exMin) };
+}
+
+// Energy bank: your body battery. It starts the day at your recovery score when you wake, drains a little every
+// waking hour and a lot for hard training, and is projected forward to bedtime.
+export function energy(date = iso(), now = Date.now()) {
+  const rec = readiness(date), h = healthOn(date) || {}, start = rec ? rec.score : 70;
+  const day0 = parse(date).getTime(), wake = h.sl?.off && h.sl.off > day0 && h.sl.off < day0 + 14 * H ? h.sl.off : day0 + 7 * H;
+  const bed = day0 + 22.5 * H, st = strain(date);
+  // when the day's training happened, so the drop shows at the right time
+  const hits = [];
+  for (const s of lifts()) if (s.date === date) hits.push({ t: s.endedAt || s.startedAt, v: Math.max(20, ((s.endedAt || s.startedAt) - s.startedAt) / 6e4) * 7 });
+  for (const l of get().loads) if (l.date === date) hits.push({ t: day0 + 18 * H, v: l.min * l.rpe });
+  const totalHit = hits.reduce((t, x) => t + x.v, 0) || 1, trainDrain = st.pct * 0.4;
+  const at = (t) => {
+    if (t <= wake) return start;
+    const awake = (t - wake) / H, base = start - awake * 2.4 * (start / 80);
+    const trained = hits.filter((x) => x.t <= t).reduce((s2, x) => s2 + x.v, 0) / totalHit * trainDrain;
+    return clamp(Math.round(base - trained), 3, 100);
+  };
+  const curve = []; for (let t = wake; t <= bed; t += H / 2) curve.push({ t, v: at(t), past: t <= now });
+  return { now: at(Math.min(now, bed)), start, wake, bed, curve, atBed: at(bed), nowT: now };
+}
+export function scoreHistory(kind, days = 14, date = iso()) {
+  return Array.from({ length: days }, (_, i) => {
+    const d = addDays(date, i - days + 1);
+    const v = kind === "sleep" ? sleepScore(d)?.score : kind === "recovery" ? readiness(d)?.score : kind === "strain" ? (strainLoad(d).total ? strain(d).pct : 0) : null;
+    return { date: d, v: v ?? null };
+  });
 }
 
 // ── Training load (session RPE × minutes) ────────────
