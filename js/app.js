@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.4.0";
+const VERSION = "8.4.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -785,7 +785,7 @@ function ringSVG(v, { size = 100, w = 9, color = "var(--chalk)", band = null, ma
     <circle class="rface" cx="${h}" cy="${h}" r="${(r - w / 2 - 1).toFixed(1)}" fill="url(#${id}f)"/>
     <g transform="rotate(-90 ${h} ${h})"><circle class="rtrack" cx="${h}" cy="${h}" r="${r}" style="stroke-width:${w}"/>${bandArc}
     ${v == null ? "" : `<circle class="rarc" cx="${h}" cy="${h}" r="${r}" style="stroke-width:${w};stroke-dasharray:${c.toFixed(1)};stroke:url(#${id})"/>`}</g>
-    ${v == null || p < 0.02 ? "" : `<circle class="rtip" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${w / 2 + 1.5}"/>`}</svg>`;
+    ${v == null || p < 0.05 ? "" : `<circle class="rtip" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${w / 2 + 1.5}"/>`}</svg>`;
 }
 function scoresNow(date = iso()) {
   return { sleep: B.sleepScore(date), rec: B.readiness(date), strain: B.strain(date), energy: B.energy(date) };
@@ -877,8 +877,8 @@ VIEWS.score = () => {
     const st = S.strain;
     x += head("Strain", st.pct, SC.strain, st.where === "under" ? `Room for ${st.target[0] - st.pct} more today` : st.where === "in" ? "Right in today's range" : "Past today's range", { band: st.target });
     x += tabsRow;
-    x += `<p class="slead">Today's range is <b>${st.target[0]} to ${st.target[1]}</b>, set by your recovery. Your typical training day lands around 55.</p>`;
-    x += `<div class="sec">What added strain</div>${st.parts.length ? `<div class="sparts">${st.parts.map((p) => `<div><span class="pk">${esc(p.k)}</span><span class="pm"><i style="width:${Math.min(100, Math.round((p.v / Math.max(1, st.load)) * 100))}%;background:var(--ember)"></i></span><b class="plate">${Math.round(p.v)}</b></div>`).join("")}</div>` : `<p class="fog sm pad">Nothing yet today. Lifts, practices and Watch activity add to it.</p>`}`;
+    x += `<div class="srange"><span class="rlab">Today's range</span><b class="plate">${st.target[0]}–${st.target[1]}</b><span class="rsub">Set by your recovery</span></div>`;
+    x += `<div class="sec">What added strain</div>${st.parts.length ? `<div class="sparts flat">${st.parts.map((p) => `<div><span class="pk">${esc(p.k)}</span><span class="pm"><i style="width:${Math.min(100, Math.round((p.v / Math.max(1, st.load)) * 100))}%;background:var(--ember)"></i></span><b class="plate">${Math.round(p.v)}</b></div>`).join("")}</div>` : `<p class="fog sm pad">Nothing yet today. Lifts, practices and Watch activity add to it.</p>`}`;
     x += `<div class="sec">Last 14 days</div>${histBars("strain", SC.strain)}`;
     if (!st.watch) x += `<p class="xs dim" style="margin:10px 6px 0">Only what you log in Rep counts right now. With the Watch Shortcut, walks, games and everything else count too.</p>`;
   } else {

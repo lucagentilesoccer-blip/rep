@@ -1013,7 +1013,11 @@ body.enter #app > .fcast { animation: arrive 1s var(--out) both .95s; }
 .applerow { display: grid; gap: 12px; padding: 0 4px; }
 .applerow .row { gap: 8px; }
 .applerow .field { flex: 1; min-height: 48px; font-size: 17px; }
-.slead { margin: 6px 4px 0; color: var(--fog); font-size: 15px; } .slead b { color: var(--chalk); }
+.srange { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 6px 6px 0; }
+.srange .rlab { font-size: 14px; font-weight: 600; color: var(--fog); }
+.srange .plate { font-size: 30px; color: var(--chalk); }
+.srange .rsub { margin-left: auto; font-size: 13px; color: var(--dim); }
+.sparts.flat > div { background: none; padding: 12px 6px; }
 .ebig { padding: 16px; border-radius: 24px; background: rgba(255, 255, 255, .04); margin: 6px 0 14px; }
 .ebig .eline { height: 150px; }
 @media (prefers-reduced-motion: reduce) { .rarc, .rtip, .epast, .earea, .hbars i, .sparts .pm i, .hyp rect, .enow { animation: none !important; } }
