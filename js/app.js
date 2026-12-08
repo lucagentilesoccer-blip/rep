@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.0.0";
+const VERSION = "8.1.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -168,7 +168,8 @@ VIEWS.today = () => {
   if (day.weekend) x += `<div class="seg glass pill" role="group" aria-label="Games this weekend" style="margin-bottom:14px">${[0, 1, 2].map((g) => `<button data-act="games" data-v="${g}" aria-pressed="${day.games === g}">${esc(P.weekend[g].label)}</button>`).join("")}</div>`;
   const S = day.lift ? P.sessions[day.lift] : null;
   x += miniRings(date); // the four scores up top, small; each opens its own page
-  { const an = atlasNote("today"); x += `<a class="coachline top" href="#coach"><span class="breath" aria-hidden="true"></span><p>${esc(an ? an.body : atlasLine(r))}</p><span class="chev">${I.chev}</span></a>`; }
+  // Atlas, in one line: just the headline of today's read; the rest lives on the Atlas tab
+  { const an = atlasNote("today"), [lead] = leadSplit(an ? an.body : atlasLine(r)); x += `<a class="coachline top" href="#coach" aria-label="Atlas: ${esc(lead)}"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(lead)}</p><span class="chev">${I.chev}</span></a>`; }
   const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
   x += timelineHTML(date, ctx);
 
@@ -804,7 +805,7 @@ VIEWS.score = () => {
     const s = S.sleep, h = B.healthOn(date) || {};
     x += head("Sleep", s?.score ?? null, SC.sleep, s ? `${s.band}${s.apple ? ", from Apple" : s.est ? ", estimated from hours only" : ""}` : "No sleep data for last night yet");
     x += tabsRow;
-    if (s?.sl) x += `<div class="sec">Last night</div>${hypnogram(s.sl)}<div class="stages">${["d", "c", "r", "a"].map((q) => { const m = s.sl[{ d: "deep", c: "core", r: "rem", a: "awake" }[q]]; return `<div><i style="background:${STAGE[q][1]}"></i><span>${STAGE[q][0]}</span><b class="plate">${B.dur(m)}</b><small>${Math.round((m / Math.max(1, s.sl.asleep + s.sl.awake)) * 100)}%</small></div>`; }).join("")}</div>`;
+    if (s?.sl) x += `<div class="sec">Last night</div>${s.sl.hyp ? hypnogram(s.sl) : ""}<div class="stages">${["d", "c", "r", "a"].map((q) => { const m = s.sl[{ d: "deep", c: "core", r: "rem", a: "awake" }[q]]; return `<div><i style="background:${STAGE[q][1]}"></i><span>${STAGE[q][0]}</span><b class="plate">${B.dur(m)}</b><small>${Math.round((m / Math.max(1, s.sl.asleep + s.sl.awake)) * 100)}%</small></div>`; }).join("")}</div>`;
     if (s?.parts?.length) x += `<div class="sec">How it's scored</div>${parts(s.parts)}`;
     x += `<div class="sec">Last 14 nights</div>${histBars("sleep", SC.sleep)}`;
     x += `<div class="sec">Match Apple's number</div><div class="applerow"><p class="fog sm">Apple doesn't let any app read its Sleep Score, so Rep rebuilds it from the same data. If Health shows a different number for last night, type it here. Rep uses it for that night and learns the gap for the others${s?.cal?.n ? ` (calibrated on ${s.cal.n} night${s.cal.n > 1 ? "s" : ""} so far)` : ""}.</p>
@@ -917,7 +918,7 @@ function exInfo(id) {
     <div class="bodymap" style="padding:12px 8px 8px"><figure>${bodySVG("front", f)}</figure><figure>${bodySVG("back", f)}</figure></div>
     <p class="sm fog" style="margin-top:10px">Works ${mus.map((m, i) => `<b style="color:var(--chalk)">${esc(B.MUSCLES[m])}</b>${i === 0 ? " most" : ""}`).join(", ")}.</p>
     ${e.cues?.length ? `<div class="sec">Form cues</div><div class="list">${e.cues.map((c) => `<div class="note"><div><p style="color:var(--chalk);margin:0">${esc(c)}</p></div></div>`).join("")}</div>` : ""}
-    <div class="sec">Your history</div>${h.length ? `<div class="pad"><div class="row"><div class="grow"><div class="xs fog">Best estimated max</div><div class="plate" style="font-size:34px">${Math.max(...h.map((x) => x.e1rm))}<span class="fog" style="font-size:16px"> lb</span></div></div></div><table class="mini" style="margin-top:8px">${last.map((x) => `<tr><td>${esc(fmt(x.date, { month: "short", day: "numeric" }))}</td><td class="fog">${x.sets.map((s) => `${s.w}×${s.r}`).join("  ")}</td><td>${x.e1rm}</td></tr>`).join("")}</table></div>` : `<p class="fog sm" style="margin:0 6px">Not logged yet.</p>`}
+    <div class="sec">Your history</div>${h.length ? `<div class="pad"><div class="row"><div class="grow"><div class="xs fog">Best estimated max</div><div class="plate" style="font-size:34px">${Math.max(...h.map((x) => x.e1rm))}<span class="fog" style="font-size:16px"> lb</span></div></div></div><table class="mini" style="margin-top:8px">${last.map((x) => `<tr><td>${esc(fmt(x.date, { month: "short", day: "numeric" }))}</td><td class="fog">${x.sets.map((s) => `${s.w}×${s.r}`).join(", ")}</td><td>${x.e1rm}</td></tr>`).join("")}</table></div>` : `<p class="fog sm" style="margin:0 6px">Not logged yet.</p>`}
     <div class="stack"><button class="btn block" data-act="close">Close</button></div>`);
 }
 function findPlanEx(id) { for (const S of Object.values(plan().sessions)) for (const e of S.ex) if (e.id === id) return e; return null; }
@@ -968,7 +969,7 @@ VIEWS.progress = () => {
     x += `<div class="hscroll" style="margin:0 -18px;padding:0 18px 2px">${exs.map((e) => `<button class="chip" data-act="pick-ex" data-v="${esc(e.id)}" aria-pressed="${e.id === pickEx}">${esc(e.name)}</button>`).join("")}</div>
       <div class="row" style="margin-top:16px;align-items:flex-end"><div class="grow"><div class="xs fog">Estimated one-rep max</div><div class="plate" style="font-size:44px;line-height:1.05"><span data-count="${last.e1rm}">${last.e1rm}</span><span class="fog" style="font-size:18px"> lb</span></div></div>${hist.length > 1 ? `<span class="chip" style="min-height:34px;display:inline-flex;align-items:center;${last.e1rm >= first.e1rm ? "color:var(--fresh)" : ""}">${last.e1rm >= first.e1rm ? "+" : ""}${last.e1rm - first.e1rm} lb</span>` : ""}</div>
       <div class="fig" id="figEx"></div>
-      <table class="mini" style="margin-top:8px">${hist.slice(-5).reverse().map((q) => `<tr><td>${esc(fmt(q.date, { month: "short", day: "numeric" }))}</td><td class="fog">${q.sets.map((s) => `${s.w}×${s.r}`).join("  ")}</td><td>${q.e1rm}</td></tr>`).join("")}</table>`;
+      <table class="mini" style="margin-top:8px">${hist.slice(-5).reverse().map((q) => `<tr><td>${esc(fmt(q.date, { month: "short", day: "numeric" }))}</td><td class="fog">${q.sets.map((s) => `${s.w}×${s.r}`).join(", ")}</td><td>${q.e1rm}</td></tr>`).join("")}</table>`;
   }
   x += `</div>`;
   const W = [...(get().weights || [])].sort((a, b) => (a.date < b.date ? -1 : 1)), lw = W[W.length - 1];
@@ -1024,12 +1025,12 @@ VIEWS.history = () => {
   let x = `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">${list.length} workouts</div><h1 style="margin:0 4px 6px">History</h1>`;
   if (!list.length) return x + `<p class="empty">Finished workouts land here.</p>`;
   const groups = {}; for (const s of list) (groups[iso(mondayOf(parse(s.date)))] ||= []).push(s);
-  for (const [wk, l] of Object.entries(groups)) x += `<div class="sec">Week of ${esc(fmt(wk, { month: "short", day: "numeric" }))}</div><div class="list">${l.map((s) => { const n = s.ex.reduce((t, e) => t + e.sets.filter((q) => q.done).length, 0); return `<button class="r" data-act="hist" data-id="${s.id}"><span class="grow"><span class="t">${esc(s.title)}</span><br><span class="s">${esc(fmt(s.date, { weekday: "short", month: "short", day: "numeric" }))}, ${n} sets${s.endedAt ? `, ${Math.round((s.endedAt - s.startedAt) / 60000)} min` : ""}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")}</div>`;
+  for (const [wk, l] of Object.entries(groups)) x += `<div class="sec">Week of ${esc(fmt(wk, { month: "short", day: "numeric" }))}</div><div class="list">${l.map((s) => { const n = s.ex.reduce((t, e) => t + e.sets.filter((q) => q.done).length, 0); return `<button class="r" data-act="hist" data-id="${s.id}"><span class="grow"><span class="t">${esc(s.title)}</span><br><span class="s">${esc(fmt(s.date, { weekday: "short", month: "short", day: "numeric" }))}, ${n} sets${s.endedAt && s.endedAt - s.startedAt > 6e4 ? `, ${Math.round((s.endedAt - s.startedAt) / 60000)} min` : ""}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")}</div>`;
   return x;
 };
 function histSheet(id) {
   const s = get().sessions.find((q) => q.id === id); if (!s) return;
-  sheet(`<div class="date">${esc(fmt(s.date))}</div><h2 style="margin-bottom:12px">${esc(s.title)}</h2><div class="list">${s.ex.filter((e) => e.sets.some((q) => q.done)).map((e) => `<div class="fld" style="display:block"><b style="font-weight:600">${esc(e.name)}</b><div class="sm fog num">${e.sets.filter((q) => q.done).map((q) => (e.log ? `${q.w || "BW"}×${q.r}` : "done")).join("  ")}</div></div>`).join("")}</div>
+  sheet(`<div class="date">${esc(fmt(s.date))}</div><h2 style="margin-bottom:12px">${esc(s.title)}</h2><div class="list">${s.ex.filter((e) => e.sets.some((q) => q.done)).map((e) => `<div class="fld" style="display:block"><b style="font-weight:600">${esc(e.name)}</b><div class="sm fog num">${e.sets.filter((q) => q.done).map((q) => (e.log ? `${q.w || "BW"}×${q.r}` : "done")).join(", ")}</div></div>`).join("")}</div>
     ${s.notes ? `<p class="fog" style="margin-top:12px">${esc(s.notes)}</p>` : ""}<div class="stack"><button class="btn block" data-act="close">Close</button><button class="btn danger block" data-act="hist-del" data-id="${s.id}">Delete workout</button></div>`);
 }
 
@@ -1383,8 +1384,8 @@ VIEWS.watch = () => {
   const copyRow = (label, val) => `<div class="fld" style="display:block"><div class="xs fog">${label}</div><div class="row" style="margin-top:4px"><code class="grow" style="font:12.5px/1.4 ui-monospace,Menlo,monospace;word-break:break-all">${esc(val)}</code><button class="chip" style="min-height:36px" data-act="copy" data-v="${esc(val)}">Copy</button></div></div>`;
   const step = (n, t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
   const last = Object.entries(get().health).filter(([, h]) => h.src && h.src !== "manual").sort().pop();
-  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 15 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch sync</h1>
-    <p class="fog" style="margin:0 4px 14px">One shortcut sends your Watch data to Rep: last night's sleep stages, HRV, resting heart rate and today's activity. Two automations run it every morning and evening with no taps, and the refresh button on Health runs it any time.</p>
+  return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">About 10 minutes, once</div><h1 style="margin:0 4px 8px">Apple Watch sync</h1>
+    <p class="fog" style="margin:0 4px 14px">Rep is a web app, so it can't read Apple Health by itself. The easiest fix is a small app that sends your Health data to Rep in the background, all day, with no taps.</p>
     ${last ? `<p class="okline"><i class="dot fresh"></i>Last Watch data: ${esc(parse(last[0]).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }))}${last[1].sl ? ", with sleep stages" : ", without sleep stages yet"}</p>` : ""}
     <div class="sec">What each score means</div>
     <dl class="meaning">
@@ -1395,6 +1396,18 @@ VIEWS.watch = () => {
       <div><dt>Energy bank</dt><dd><b>Your battery.</b> You wake up at your recovery score; every hour awake and every hard session drains it; only sleep refills it.</dd></div>
     </dl>
     ${k ? "" : `<div style="margin:14px 0 12px">${noteHTML({ tone: "watch", t: "Turn on cloud sync first", d: "In Settings, tap Turn on cloud sync, then come back here." })}</div>`}
+    <div class="sec big">Automatic<span class="fog">recommended</span></div>
+    <p class="fog" style="margin:0 4px 12px"><b style="color:var(--chalk)">Health Auto Export</b> runs in the background and posts new data to Rep on its own. Its automations need the paid Premium upgrade (7-day free trial). iPhone only lets it run while your phone is unlocked, so new data shows up through the day rather than to the minute.</p>
+    <div class="list">${copyRow("URL", `${Sync.SUPABASE_URL}/functions/v1/health-import`)}${copyRow("Header name", "x-rep-key")}${copyRow("Header value: your sync key (private)", k || "Turn on sync first")}</div>
+    <ol class="steps">
+      ${step(1, "Get Health Auto Export", `Download it from the App Store and allow it to read Health. <a href="https://apps.apple.com/app/id1115567069" target="_blank" rel="noopener" style="color:var(--chalk);text-decoration:underline">Open in the App Store</a>`)}
+      ${step(2, "New automation: REST API", "In <b>Automations</b>, tap <b>+</b>, pick <b>REST API</b>, paste the URL, add the header above, and set the format to <b>JSON</b>.")}
+      ${step(3, "Choose the data", "Data type <b>Health Metrics</b>, then pick: <b>Sleep Analysis</b>, <b>Heart Rate Variability</b>, <b>Resting Heart Rate</b>, <b>Heart Rate</b>, <b>Active Energy</b>, <b>Apple Exercise Time</b>, <b>Step Count</b>. Optional, from Mist: <b>Dietary Energy</b> and <b>Protein</b>.")}
+      ${step(4, "Keep sleep detailed", "If you see a setting to <b>summarise</b> or <b>aggregate</b> data, turn it off for Sleep Analysis. Rep then gets every stage and can count wake-ups, which the sleep score needs.")}
+      ${step(5, "Run it often", "Set the sync to every hour, date range to the last 2 days, and add the Health Auto Export widget to your Home Screen. Their help says the widget keeps background runs working.")}
+      ${step(6, "Test", "Tap <b>Manual Sync</b>, then open Rep. Your rings fill in.")}</ol>
+    <details class="alt"><summary>Free option: an iPhone Shortcut instead</summary>
+    <p class="fog" style="margin:10px 4px 12px">Same data, no extra app, but it only runs at the times you set (and when you tap refresh on Health).</p>
     <div class="sec">You'll paste these into the shortcut</div><div class="list">${copyRow("URL", url)}${copyRow("apikey header", Sync.SUPABASE_KEY)}${copyRow("Your sync key (private)", k || "Turn on sync first")}</div>
     <div class="sec">Make the shortcut</div><ol class="steps">
       ${step(1, "New shortcut called Rep Health", "In Shortcuts, tap <b>+</b> and name it exactly <b>Rep Health</b>. The refresh button in Rep looks for that name.")}
@@ -1406,7 +1419,7 @@ VIEWS.watch = () => {
       ${step(7, "Send it", "<b>Get Contents of URL</b>: paste the URL, Method <b>POST</b>, header <b>apikey</b> with the key above, Request Body <b>JSON</b> → the Dictionary.")}
       ${step(8, "Come back to Rep afterwards", "Add <b>If</b> Shortcut Input <b>is</b> <b>open</b>, and inside it <b>Open URLs</b> with <code>${esc(WEBAPP)}</code>. That way the refresh button brings you straight back, but the automations stay silent.")}
       ${step(9, "Run it twice a day", "In <b>Automation</b>, make two <b>Time of Day</b> automations, <b>8:00 AM</b> and <b>9:00 PM</b>, daily, <b>Run Immediately</b>, each with one action: <b>Run Shortcut → Rep Health</b>.")}
-      ${step(10, "Test", "Tap play on Rep Health. A number like 1 means it worked. Open Rep: your rings fill in.")}</ol>
+      ${step(10, "Test", "Tap play on Rep Health. A number like 1 means it worked. Open Rep: your rings fill in.")}</ol></details>
     <p class="xs dim" style="margin:10px 6px 0">Your sync key is like a password, so don't share screenshots of it. Sleep can come through in hours, minutes or seconds; Rep works out which.</p>`;
 };
 // ── HOME SCREEN WIDGET (Scriptable) ──────────────────
@@ -1539,7 +1552,7 @@ document.addEventListener("click", (ev) => {
     case "checkin-only": openCheckin(null); break;
     case "ready-detail": location.hash = "score/recovery"; break;
     case "apple-sleep": { const v = $("#appleSleep").value, d = iso(), h = (D.health[d] ||= {}); if (v === "") delete h.apple; else h.apple = Math.max(0, Math.min(100, Math.round(+v))); save(); Sync.sendHealth([{ date: d, apple_sleep: h.apple ?? null, src: "manual" }]).catch(() => {}); haptic(); toast(v === "" ? "Using Rep's estimate" : "Matched to Apple"); keepScroll(render); break; }
-    case "watch-sync": { haptic(); location.href = `shortcuts://run-shortcut?name=${encodeURIComponent("Rep Health")}&input=text&text=open`; break; }
+    case "watch-sync": { haptic(); if (!Sync.enabled()) { location.hash = "watch"; break; } el.classList.add("spin"); Sync.syncNow().then(() => { softRefresh(); toast("Up to date"); }).catch(() => toast("Couldn't reach your database")).finally(() => el.classList.remove("spin")); break; }
     case "open-routine": location.hash = `routine/${el.dataset.key}`; break;
     case "ci-area": ci.areas = ci.areas.includes(v) ? ci.areas.filter((a) => a !== v) : [...ci.areas, v]; el.setAttribute("aria-pressed", ci.areas.includes(v)); reSheet("#ciDyn", ciDyn()); break;
     case "ci-sleep": ci.sleep = Math.min(12, Math.max(3, ci.sleep + +v)); $("#ciSleep").textContent = `${ci.sleep.toFixed(1)}h`; reSheet("#ciDyn", ciDyn()); break;

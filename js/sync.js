@@ -61,6 +61,9 @@ export async function syncNow() {
       const next = { ...cur, ...Object.fromEntries(Object.entries(row).filter(([, v]) => v != null).map(([k, v]) => [k, +v])), src: h.src || "sync" };
       // raw sleep samples become one compact night summary (stages, wake-ups, when you fell asleep); the raw text isn't kept
       if (x.sleep_samples) { const sl = parseSleep(x.sleep_samples); if (sl) { next.sl = sl; if (!next.sleep) next.sleep = sl.asleep; } }
+      // Health Auto Export with sleep summarised: stages and times, but no wake-up count
+      else if (x.sleep_agg && !next.sl?.hyp) { const g = x.sleep_agg, f = /min/i.test(g.units || "") ? 1 : 60, m = (v) => (v == null ? 0 : Math.round(v * f)); const on = Date.parse(g.start), off = Date.parse(g.end);
+        if (on && off) next.sl = { on, off, deep: m(g.deep), rem: m(g.rem), core: m(g.core), awake: m(g.awake), asleep: m(g.deep) + m(g.rem) + m(g.core) || Math.round((next.sleep || 0)), wakeups: null, hyp: null }; }
       D.health[h.date] = next;
     }
     D.schedule = res?.schedule || [];

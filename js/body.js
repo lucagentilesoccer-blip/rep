@@ -98,7 +98,7 @@ function sleepRaw(date) {
   const prev = []; for (let i = 1; i <= 21 && prev.length < 13; i++) { const p = healthOn(addDays(date, -i)); if (p?.sl?.on) prev.push(noonMin(p.sl.on)); }
   const late = prev.length ? noonMin(sl.on) - avg(prev) : 0;
   const B = clamp(30 - 0.14 * Math.pow(Math.max(0, late - 13), 1.1), 0, 30);
-  const I = clamp(20 - 0.5 * Math.max(0, sl.wakeups - 1), 0, 20);
+  const I = sl.wakeups == null ? 18.5 : clamp(20 - 0.5 * Math.max(0, sl.wakeups - 1), 0, 20);
   return { D, B, I, est: false, hours, late: Math.round(late), base: prev.length, sl };
 }
 export function sleepCalibration(date = iso()) {
@@ -116,7 +116,7 @@ export function sleepScore(date = iso()) {
   const parts = [
     { k: "Duration", max: 50, v: r.D, d: `${hm(r.hours * 60)} asleep` },
     { k: "Bedtime", max: 30, v: r.B, d: r.est ? "Needs sleep stages from the Watch" : !r.base ? "Building your average" : Math.abs(r.late) < 10 ? "Right on your usual time" : `${dur(Math.abs(r.late))} ${r.late > 0 ? "later" : "earlier"} than usual` },
-    { k: "Interruptions", max: 20, v: r.I, d: r.est ? "Needs sleep stages from the Watch" : `${r.sl.wakeups} wake-up${r.sl.wakeups === 1 ? "" : "s"}, ${r.sl.awake}m awake` },
+    { k: "Interruptions", max: 20, v: r.I, d: r.est ? "Needs sleep stages from the Watch" : r.sl.wakeups == null ? `${r.sl.awake}m awake, wake-ups need raw sleep data` : `${r.sl.wakeups} wake-up${r.sl.wakeups === 1 ? "" : "s"}, ${r.sl.awake}m awake` },
   ];
   return { score, band, parts, est: r.est, apple: !!h.apple, cal, sl: r.sl || null, hours: r.hours };
 }
