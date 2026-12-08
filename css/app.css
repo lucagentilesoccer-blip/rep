@@ -1172,3 +1172,15 @@ details.alt summary::-webkit-details-marker { display: none; }
 .rings3 .rcell .rnum { font-size: min(7.4vw, 30px); }
 .rings3 .rcell.big .rnum { font-size: min(12.6vw, 50px); }
 .rings3 { gap: min(1.5vw, 6px); margin-left: -4px; margin-right: -4px; }
+/* rings, polished: gradient arc, glowing face, a quiet track, trend tags */
+.rarc { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--rc) 45%, transparent)); }
+.rtrack { stroke: rgba(255, 255, 255, .07); }
+.rface { animation: fadein 1.2s var(--out) both .4s; }
+.rdelta { display: inline-block; margin-top: 5px; font: 650 11.5px/1 var(--font); font-style: normal; padding: 4px 8px; border-radius: 999px; background: rgba(255, 255, 255, .07); color: var(--fog); white-space: nowrap; }
+.rdelta.up { color: var(--fresh); background: rgba(61, 219, 180, .12); }
+.rdelta.down { color: var(--steady); background: rgba(242, 181, 68, .12); }
+.rcell .rlab { letter-spacing: -.005em; }
+.rcell .rnum { text-shadow: 0 2px 18px rgba(0, 0, 0, .35); }
+#app.still .rface { animation: none; }
+.rdelta { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; padding: 4px 8px 4px 6px; }
+.rdelta svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

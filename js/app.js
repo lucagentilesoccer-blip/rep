@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.2.1";
+const VERSION = "8.3.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -727,13 +727,18 @@ VIEWS.routine = () => {
 const SC = { sleep: "var(--dusk)", strain: "var(--ember)", energy: "var(--chalk)" };
 const recCol = (r) => (r ? COL[BAND[r.key]] : "var(--dim)");
 // a ring: faint track, optional target band (strain), the value arc with a glowing tip
+let ringId = 0;
 function ringSVG(v, { size = 100, w = 9, color = "var(--chalk)", band = null, max = 100, cls = "" } = {}) {
-  const r = (size - w) / 2 - 2, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(1, v / max)), off = c * (1 - p);
+  const r = (size - w) / 2 - 2, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(1, v / max)), off = c * (1 - p), id = `rg${++ringId}`, h = size / 2;
   const ang = -Math.PI / 2 + p * 2 * Math.PI, tx = size / 2 + r * Math.cos(ang), ty = size / 2 + r * Math.sin(ang);
   const bandArc = band ? (() => { const a0 = band[0] / max, a1 = band[1] / max; return `<circle class="rband" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-dasharray:${(c * (a1 - a0)).toFixed(1)} ${c.toFixed(1)};stroke-dashoffset:${(-c * a0).toFixed(1)};stroke-width:${w}"/>`; })() : "";
+  // the arc deepens from a pale start to full colour at the tip, and a faint glow of the same colour fills the face
   return `<svg class="rsvg ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true" style="--rc:${color};--c:${c.toFixed(1)};--off:${off.toFixed(1)}">
-    <g transform="rotate(-90 ${size / 2} ${size / 2})"><circle class="rtrack" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-width:${w}"/>${bandArc}
-    ${v == null ? "" : `<circle class="rarc" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-width:${w};stroke-dasharray:${c.toFixed(1)}"/>`}</g>
+    <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${size}" y1="0" x2="0" y2="${size}"><stop offset="0" style="stop-color:color-mix(in srgb, var(--rc) 55%, #fff)"/><stop offset="1" style="stop-color:var(--rc)"/></linearGradient>
+      <radialGradient id="${id}f"><stop offset="0" style="stop-color:var(--rc);stop-opacity:${v == null ? 0 : (0.05 + p * 0.13).toFixed(2)}"/><stop offset="1" style="stop-color:var(--rc);stop-opacity:0"/></radialGradient></defs>
+    <circle class="rface" cx="${h}" cy="${h}" r="${(r - w / 2 - 1).toFixed(1)}" fill="url(#${id}f)"/>
+    <g transform="rotate(-90 ${h} ${h})"><circle class="rtrack" cx="${h}" cy="${h}" r="${r}" style="stroke-width:${w}"/>${bandArc}
+    ${v == null ? "" : `<circle class="rarc" cx="${h}" cy="${h}" r="${r}" style="stroke-width:${w};stroke-dasharray:${c.toFixed(1)};stroke:url(#${id})"/>`}</g>
     ${v == null || p < 0.02 ? "" : `<circle class="rtip" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${w / 2 + 1.5}"/>`}</svg>`;
 }
 function scoresNow(date = iso()) {
@@ -762,14 +767,20 @@ function healthRead(S) {
   const c = st.where === "under" ? `Aim for strain ${st.target[0]} to ${st.target[1]} today; you're at ${st.pct}.` : st.where === "in" ? `Strain ${st.pct} is right in today's range of ${st.target[0]} to ${st.target[1]}. Good place to stop.` : `Strain ${st.pct} is past today's range. Ease off and sleep early.`;
   return `${[a, b].filter(Boolean).join(" and ")}${a || b ? ". " : ""}${c}`;
 }
+// "+4" / "−6" against yesterday, so you can see which way it's going
+function vsYesterday(kind, now, date) {
+  if (now == null) return ""; const y = addDays(date, -1), was = kind === "sleep" ? B.sleepScore(y)?.score : B.readiness(y)?.score;
+  if (was == null) return ""; const d = Math.round(now - was); if (Math.abs(d) < 2) return `<i class="rdelta" title="Same as yesterday">= yday</i>`;
+  return `<i class="rdelta ${d > 0 ? "up" : "down"}" title="${d > 0 ? "Up" : "Down"} ${Math.abs(d)} from yesterday" aria-label="${d > 0 ? "up" : "down"} ${Math.abs(d)} from yesterday"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="${d > 0 ? "M5 2v6M2 5l3-3 3 3" : "M5 8V2M2 5l3 3 3-3"}"/></svg>${Math.abs(d)}</i>`;
+}
 function ringsHero(date = iso()) {
   const S = scoresNow(date), { sleep, rec, strain: st, energy: e } = S;
   const cell = (key, big, v, color, label, sub, extra = {}) => `<a class="rcell ${big ? "big" : ""}" href="#score/${key}" aria-label="${label} ${v ?? "not yet"}">
     <span class="rwrap">${ringSVG(v, { size: big ? 148 : 104, w: big ? 12 : 9, color, ...extra })}<b class="plate rnum"${v != null ? ` data-count="${v}"` : ""}>${v ?? "–"}</b></span>
-    <span class="rlab">${label}</span><span class="rsub">${sub}</span></a>`;
+    <span class="rlab">${label}</span><span class="rsub">${sub}</span>${extra.delta || ""}</a>`;
   return `<section class="rings3">
-      ${cell("sleep", false, sleep?.score ?? null, SC.sleep, "Sleep", sleep ? esc(sleep.band || "") : "No data")}
-      ${cell("recovery", true, rec?.score ?? null, recCol(rec), "Recovery", rec ? esc(rec.t) : "Check in")}
+      ${cell("sleep", false, sleep?.score ?? null, SC.sleep, "Sleep", sleep ? esc(sleep.band || "") : "No data", { delta: vsYesterday("sleep", sleep?.score, date) })}
+      ${cell("recovery", true, rec?.score ?? null, recCol(rec), "Recovery", rec ? esc(rec.t) : "Check in", { delta: vsYesterday("rec", rec?.score, date) })}
       ${cell("strain", false, st.pct, SC.strain, "Strain", `Aim ${st.target[0]}–${st.target[1]}`, { band: st.target })}
     </section>
     <a class="ebank" href="#score/energy"><div class="ehead"><span class="rlab">Energy bank</span><b class="plate" data-count="${e.now}">${e.now}</b><span class="rsub">about ${e.atBed} by bedtime</span></div>${energyLine(e)}
