@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.3.0";
+const VERSION = "8.3.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -379,9 +379,20 @@ function exHTML(e, i) {
     <h3 class="exname"><button data-act="ex-info" data-v="${esc(e.id)}">${esc(e.name)}</button></h3>
     ${nums}
     ${pm ? `<button class="loadrow" data-act="plates" data-v="${tw}" aria-label="Plates for ${tw} lb">${plateGlyphs(pm.side)}<span class="grow">${pm.side.length ? "each side" : ""}${pm.exact ? "" : `<br><span class="warnline">Closest you can load is ${pm.lower} lb</span>`}</span><span class="chev">${I.chev}</span></button>` : ""}
-    ${last || why || e.note || sp.pred != null ? `<div class="atline"><span class="breath" aria-hidden="true"></span><p>${last ? `Last time <b>${last}</b>. ` : ""}${esc(why)}${sp.pred != null && tw ? ` ${predLine(e, tw, sp.pred)}` : ""}${e.note ? ` ${esc(e.note)}` : ""}</p></div>` : ""}
+    ${factsHTML(e, tw, sp, cue)}
     ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}
     <div class="toks" role="group" aria-label="Sets">${tokens}</div></section>`;
+}
+// Last time and today's prediction as two small number tiles, then one short line from Atlas. Never a paragraph.
+function factsHTML(e, w, sp, cue) {
+  const ps = e.prev?.sets || [], sameW = ps.length && ps.every((q) => +q.w === +ps[0].w);
+  const lastV = !ps.length ? "" : sameW ? `${ps[0].w || "BW"}<small>×</small>${ps.map((q) => q.r).join(", ")}` : ps.map((q) => `${q.w || "BW"}×${q.r}`).join(", ");
+  const hi = L.topRep(e.reps), lo = L.lowRep(e.reps), pred = sp.pred;
+  const tag = pred == null ? "" : pred > hi + 1 ? `<em class="up">Past the range</em>` : lo && pred < lo ? `<em class="dn">Under the range</em>` : "";
+  const line = (cue || (e.why ? (e.why.length <= 95 ? e.why : leadSplit(e.why)[0]) : "") || e.note || "").trim();
+  if (!lastV && pred == null && !line) return "";
+  return `<div class="facts">${lastV ? `<div><span>Last time</span><b class="plate">${lastV}</b></div>` : ""}${pred != null && w ? `<div><span>Predicted today</span><b class="plate">${pred}<small> reps</small></b>${tag}</div>` : ""}</div>
+    ${line ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span>${esc(line)}</span></p>` : ""}`;
 }
 // "Predicted 9 reps at 135 today": from your recent bests on this lift, adjusted for this morning's readiness
 function predLine(e, w, pred) {
@@ -761,11 +772,8 @@ function energyLine(e, W = 320, Hh = 84, pad = 6) {
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(" ", "").toLowerCase();
 // one sentence that ties the four together, in Atlas's voice
 function healthRead(S) {
-  const { rec, strain: st, sleep } = S; if (!rec && !sleep) return "Connect your Watch and these rings fill in on their own each morning.";
-  const a = sleep ? (sleep.score >= 81 ? "Strong night of sleep" : sleep.score >= 61 ? "Decent sleep" : "Rough night") : "";
-  const b = rec ? (rec.key === "ready" ? "you're recovered" : rec.key === "steady" ? "recovery is middling" : "your body is still catching up") : "";
-  const c = st.where === "under" ? `Aim for strain ${st.target[0]} to ${st.target[1]} today; you're at ${st.pct}.` : st.where === "in" ? `Strain ${st.pct} is right in today's range of ${st.target[0]} to ${st.target[1]}. Good place to stop.` : `Strain ${st.pct} is past today's range. Ease off and sleep early.`;
-  return `${[a, b].filter(Boolean).join(" and ")}${a || b ? ". " : ""}${c}`;
+  const { rec, strain: st } = S; if (!rec) return "Connect your Watch and the rings fill in on their own.";
+  return st.where === "under" ? `Aim for strain ${st.target[0]} to ${st.target[1]} today. You're at ${st.pct}.` : st.where === "in" ? `Strain ${st.pct} is right in range. Good place to stop.` : `Strain ${st.pct} is past today's range. Ease off.`;
 }
 // "+4" / "−6" against yesterday, so you can see which way it's going
 function vsYesterday(kind, now, date) {
@@ -785,7 +793,7 @@ function ringsHero(date = iso()) {
     </section>
     <a class="ebank" href="#score/energy"><div class="ehead"><span class="rlab">Energy bank</span><b class="plate" data-count="${e.now}">${e.now}</b><span class="rsub">about ${e.atBed} by bedtime</span></div>${energyLine(e)}
       <div class="eaxis"><span>${clock(e.wake)}</span><span>now</span><span>${clock(e.bed)}</span></div></a>
-    <p class="hread"><span class="breath" aria-hidden="true"></span><span>${esc(healthRead(S))}</span></p>`;
+    <a class="coachline top hpill" href="#coach"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(healthRead(S))}</p><span class="chev">${I.chev}</span></a>`;
 }
 // small rings for Today
 function miniRings(date = iso()) {
@@ -1166,7 +1174,7 @@ VIEWS.coach = () => {
   atlas.cards = cards;
   const thinking = threadMsgs().slice(-1)[0]?.role === "user";
   return `<header class="athead"><span class="orbig ${thinking && workerOnline() ? "thinking" : ""}" aria-hidden="true"></span><div class="grow"><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div>${threadMsgs().length ? `<button class="orb glass" data-act="atlas-new" aria-label="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ""}</header>
-    <section class="brief"><div class="nk">Today's read</div><p class="lead">${esc(lead)}</p>${restTxt ? `<p class="rest">${esc(restTxt)}</p>` : ""}
+    <section class="brief"><div class="nk">Today's read</div>${restTxt ? `<details class="leadmore"><summary><p class="lead">${esc(lead)}</p><span class="more2">More</span></summary><p class="rest">${esc(restTxt)}</p></details>` : `<p class="lead">${esc(lead)}</p>`}
       <div class="bscores">${[["sleep", "Sleep", S.sleep?.score, SC.sleep], ["recovery", "Recovery", S.rec?.score, recCol(S.rec)], ["strain", "Strain", S.strain.pct, SC.strain], ["energy", "Energy", S.energy.now, SC.energy]].map(([k, n, v, c]) => `<a href="#score/${k}" style="--rc:${c}"><i></i>${n}<b class="plate">${v ?? "–"}</b></a>`).join("")}</div></section>
     ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""} ${c.stat ? "hasstat" : ""}" data-act="atlas-card" data-v="${k}">${c.stat ? `<span class="istat plate">${esc(c.stat)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</span>` : `<i class="tn" aria-hidden="true"></i>`}<b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
     <div class="thread" id="thread">${threadHTML()}</div>
