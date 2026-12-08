@@ -1203,3 +1203,35 @@ details.alt summary::-webkit-details-marker { display: none; }
 .leadmore .more2 { display: inline-block; margin-top: 6px; font-size: 13.5px; font-weight: 650; color: var(--fog); }
 .leadmore[open] .more2 { display: none; }
 .leadmore .rest { animation: arrive2 .4s var(--out) both; }
+
+/* ── v8.4 Today: more air, bigger rings, the lift gets the full width ── */
+.minirings { gap: 0; margin: 26px 0 6px; padding: 0; background: none; border-radius: 0; }
+.mring { gap: 8px; font-size: 13.5px; min-height: 44px; }
+.mring svg { width: min(19.5vw, 76px); height: auto; }
+.mring b { font-size: 22px; }
+.coachline.top { margin: 14px 0 30px; padding: 14px 16px; border-radius: 22px; background: rgba(255, 255, 255, .05); }
+.coachline.top p { font-size: 16.5px; }
+.day { margin-top: 4px; }
+.node { padding-bottom: 34px; }
+
+/* the lift breaks out of the timeline: label on the line, card below at full width */
+.node.n-lift { padding-bottom: 38px; }
+.node.n-lift::before { display: none; }
+.liftcard { grid-column: 1 / -1; margin-top: 12px; padding: 22px 18px 16px; border-radius: 30px; background: linear-gradient(160deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .025)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+.liftcard .mast { margin: 0 0 10px; }
+.liftcard .meta { font-size: 15px; }
+.liftcard .lifts { margin: 18px 0 18px; gap: 6px; border: 0; }
+.liftcard .lifts li, .liftcard .lifts li:nth-child(odd) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; margin: 0; padding: 13px 14px; min-height: 54px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, .045); }
+.liftcard .lifts .nm { white-space: normal; overflow: visible; text-overflow: clip; font-size: 16.5px; line-height: 1.25; }
+.liftcard .lifts .wt { font-size: 18px; white-space: nowrap; }
+.liftcard .lifts .sc { font-size: 14px; min-width: 58px; }
+.liftcard .notes:empty { display: none; }
+.liftcard .seg { margin-bottom: 14px; }
+.liftcard .link { display: block; margin: 10px auto 0; }
+
+/* session length switch: one pill that slides */
+.seg.sl { position: relative; isolation: isolate; }
+.seg.sl::before { content: ""; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 999px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); transform: translateX(calc(var(--i, 0) * (100% + 4px))); transition: transform .42s var(--spring); }
+.seg.sl button[aria-pressed="true"] { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .seg.sl::before { transition: none; } }
+@media (max-width: 370px) { .liftcard { padding: 20px 14px 14px; } .liftcard .lifts li { padding: 12px; gap: 10px; } }

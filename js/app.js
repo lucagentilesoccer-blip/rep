@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.3.1";
+const VERSION = "8.4.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -118,18 +118,53 @@ function dayNodes(date) {
   nodes.push({ kind: "routine", key: "nightly", at: bed, label: "Before bed", done: checksDone("nightly") });
   return nodes.sort((a, b) => a.at - b.at);
 }
+// the part of the lift card that changes with Full session / Short on time
+function liftMins(w) { return Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5); }
+function liftRowHTML(e, k) {
+  const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0;
+  return `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`;
+}
+function liftBodyHTML(w, phase) {
+  return `<p class="meta">${w.ex.length} lifts, about ${liftMins(w)} min.${phase ? ` ${esc(phase)}.` : ""}</p><ul class="lifts">${w.ex.map(liftRowHTML).join("")}</ul><div class="notes">${w.notes.map(noteHTML).join("")}</div>`;
+}
+// Full session / Short on time: change the list in place. Dropped lifts fold away, new ones open up, the rest stay put.
+function setLen(full) {
+  const D = get(); if (D.settings.fullDay === full) return;
+  D.settings.fullDay = full; save();
+  const card = $(".liftcard"), date = iso(), day = L.dayPlan(date);
+  if (!card || !day.lift) return keepScroll(render);
+  const cyc = L.cycleInfo(date), r = B.readiness(date);
+  const w = L.buildWorkout(day.lift, { date, full, ready: r?.score }), phase = `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`;
+  const seg = card.querySelector(".seg.sl"); seg.style.setProperty("--i", full ? 0 : 1);
+  seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.v === "1") === full)));
+  const tmp = document.createElement("div"); tmp.innerHTML = liftBodyHTML(w, phase);
+  const ul = card.querySelector(".lifts"), nu = tmp.querySelector(".lifts");
+  const meta = card.querySelector(".meta"), notes = card.querySelector(".notes");
+  meta.replaceWith(tmp.querySelector(".meta")); notes.replaceWith(tmp.querySelector(".notes"));
+  const keep = new Set([...nu.children].map((li) => li.dataset.id)), had = new Map([...ul.children].map((li) => [li.dataset.id, li]));
+  const still = calm(), T = 340, ease = "cubic-bezier(.2,.8,.2,1)";
+  const fold = (li) => { const h = li.offsetHeight; li.style.overflow = "hidden"; const a = li.animate([{ height: h + "px", opacity: 1, transform: "none" }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", transform: "translateX(-14px)" }], { duration: T, easing: ease, fill: "forwards" }); a.onfinish = () => li.remove(); };
+  const open = (li, k) => { li.style.overflow = "hidden"; const h = li.offsetHeight; li.animate([{ height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", transform: "translateX(14px)" }, { height: h + "px", opacity: 1, transform: "none" }], { duration: T, delay: k * 40, easing: ease, fill: "backwards" }).onfinish = () => (li.style.overflow = ""); };
+  // walk the new order: reuse rows that stay (their numbers may change), insert new ones, fold the rest
+  let at = null, added = 0;
+  for (const li of [...nu.children]) {
+    const old = had.get(li.dataset.id);
+    if (old) { old.innerHTML = li.innerHTML; old.style.setProperty("--k", li.style.getPropertyValue("--k")); had.delete(li.dataset.id); at = old; }
+    else { at ? at.after(li) : ul.prepend(li); at = li; if (!still) open(li, added++); }
+  }
+  for (const li of had.values()) still ? li.remove() : fold(li);
+  haptic?.();
+}
 function nodeHTML(n, date, ctx) {
   const P = plan(), s = get().settings, isToday = date === iso();
   const head = (title, sub) => `<div class="nk">${esc(n.label)}</div><div class="nt">${esc(title)}</div>${sub ? `<div class="ns">${sub}</div>` : ""}`;
   if (n.kind === "lift") {
     if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>`; }
-    const w = ctx.w, mins = Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5);
-    return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div>${mastHTML(w.title)}<p class="meta">${w.ex.length} lifts, about ${mins} min. ${esc(ctx.phase)}.</p>
-      <ul class="lifts">${w.ex.map((e, k) => { const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0; return `<li style="--k:${k}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`; }).join("")}</ul>
-      ${w.notes.length ? `<div class="notes">${w.notes.map(noteHTML).join("")}</div>` : ""}
-      <div class="seg glass pill" role="group" style="margin-bottom:12px"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
+    // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
+    return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase)}
+      <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
       <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>
-      <button class="link" data-act="other-workouts">Do a different workout</button>`;
+      <button class="link" data-act="other-workouts">Do a different workout</button></div>`;
   }
   if (n.kind === "session") { const S = P.sessions[n.key]; return head(S.title, esc(S.sub || "")) + (isToday ? `<button class="btn block" data-act="open-routine" data-key="${n.key}" style="margin-top:12px">Open ${esc(S.title.toLowerCase())}</button>` : ""); }
   if (n.kind === "rest") return `<div class="nk">${esc(n.label)}</div>${isToday && !ctx.compact ? mastHTML("Rest day") : `<div class="nt">Rest day</div>`}<p class="meta">No lift today. Recovery is when the muscle actually gets built.</p>${isToday && !ctx.compact ? `<button class="btn block" data-act="open-routine" data-key="recovery" style="margin-top:12px">Easy recovery routine</button><button class="link" data-act="other-workouts">Train anyway</button>` : ""}`;
@@ -152,7 +187,7 @@ function timelineHTML(date, ctx = {}) {
   const next = isToday ? nodes.find((n) => !n.done && n.at + 90 >= now) : null;
   return `<ol class="day">${nodes.map((n, k) => {
     const state = n.done ? "done" : n === next ? "now" : isToday && n.at + 90 < now && n.kind !== "lift" ? "past" : "";
-    return `<li class="node n-${n.kind} ${state}" style="--k:${k}"><time class="plate">${n.loose ? "Night" : clockOf(n.at).replace(/:00/, "").replace(" ", "")}</time><span class="dot" aria-hidden="true">${n.done ? I.check : ""}</span><div class="nb">${nodeHTML(n, date, ctx)}</div></li>`;
+    return `<li class="node n-${n.kind} ${state}" style="--k:${k}"><time class="plate">${n.loose ? "Night" : clockOf(n.at).replace(/:00/, "").replace(" ", "")}</time><span class="dot" aria-hidden="true">${n.done ? I.check : ""}</span>${(() => { const [a, b] = nodeHTML(n, date, ctx).split("<!--card-->"); return `<div class="nb">${a}</div>${b ?? ""}`; })()}</li>`;
   }).join("")}</ol>`;
 }
 
@@ -797,7 +832,7 @@ function ringsHero(date = iso()) {
 }
 // small rings for Today
 function miniRings(date = iso()) {
-  const S = scoresNow(date), m = (key, v, color, label, extra = {}) => `<a class="mring" href="#score/${key}"><span class="rwrap">${ringSVG(v, { size: 58, w: 6, color, ...extra })}<b class="plate">${v ?? "–"}</b></span><span>${label}</span></a>`;
+  const S = scoresNow(date), m = (key, v, color, label, extra = {}) => `<a class="mring" href="#score/${key}"><span class="rwrap">${ringSVG(v, { size: 76, w: 7.5, color, ...extra })}<b class="plate">${v ?? "–"}</b></span><span>${label}</span></a>`;
   return `<div class="minirings">${m("sleep", S.sleep?.score ?? null, SC.sleep, "Sleep")}${m("recovery", S.rec?.score ?? null, recCol(S.rec), "Recovery")}${m("strain", S.strain.pct, SC.strain, "Strain", { band: S.strain.target })}${m("energy", S.energy.now, SC.energy, "Energy")}</div>`;
 }
 // 14 days as bars
@@ -1568,7 +1603,7 @@ document.addEventListener("click", (ev) => {
   switch (act) {
     case "resume": location.hash = "workout"; break;
     case "games": D.settings.games[L.weekendKey(date)] = +v; save(); keepScroll(render); break;
-    case "len": D.settings.fullDay = v === "1"; save(); keepScroll(render); break;
+    case "len": setLen(v === "1"); break;
     case "checkin": if (D.active) { confirmSheet("A workout's in progress", "Finish or discard it before starting another.", "Go to workout", () => (location.hash = "workout"), false); break; } openCheckin(el.dataset.key); break;
     case "checkin-only": openCheckin(null); break;
     case "ready-detail": location.hash = "score/recovery"; break;
