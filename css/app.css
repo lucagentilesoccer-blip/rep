@@ -931,7 +931,7 @@ body.enter #app > .fcast { animation: arrive 1s var(--out) both .95s; }
 .rwrap > .rnum, .rwrap > b { position: absolute; inset: 0; display: grid; place-items: center; line-height: 1; }
 .rsvg { display: block; overflow: visible; }
 .rtrack { fill: none; stroke: rgba(255, 255, 255, .08); }
-.rband { fill: none; stroke: color-mix(in srgb, var(--rc) 22%, transparent); stroke-linecap: butt; }
+.rband { fill: none; stroke: color-mix(in srgb, var(--rc) 55%, transparent); stroke-linecap: round; }
 .rarc { fill: none; stroke: var(--rc); stroke-linecap: round; stroke-dashoffset: var(--off); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--rc) 55%, transparent)); animation: rdraw 1.3s var(--out) both .15s; }
 .rtip { fill: var(--rc); filter: drop-shadow(0 0 8px var(--rc)); animation: rtip 1.5s var(--out) both; }
 @keyframes rdraw { from { stroke-dashoffset: var(--c); } }

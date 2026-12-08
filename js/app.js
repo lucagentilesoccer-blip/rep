@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.4.1";
+const VERSION = "8.4.2";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -775,9 +775,9 @@ const recCol = (r) => (r ? COL[BAND[r.key]] : "var(--dim)");
 // a ring: faint track, optional target band (strain), the value arc with a glowing tip
 let ringId = 0;
 function ringSVG(v, { size = 100, w = 9, color = "var(--chalk)", band = null, max = 100, cls = "" } = {}) {
-  const r = (size - w) / 2 - 2, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(1, v / max)), off = c * (1 - p), id = `rg${++ringId}`, h = size / 2;
+  const r = (size - w) / 2 - 2, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(1, v / max)), off = c * (1 - (p > 0 && p < 0.06 ? 0.002 : p)), id = `rg${++ringId}`, h = size / 2;
   const ang = -Math.PI / 2 + p * 2 * Math.PI, tx = size / 2 + r * Math.cos(ang), ty = size / 2 + r * Math.sin(ang);
-  const bandArc = band ? (() => { const a0 = band[0] / max, a1 = band[1] / max; return `<circle class="rband" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-dasharray:${(c * (a1 - a0)).toFixed(1)} ${c.toFixed(1)};stroke-dashoffset:${(-c * a0).toFixed(1)};stroke-width:${w}"/>`; })() : "";
+  const bandArc = band ? (() => { const a0 = band[0] / max, a1 = band[1] / max; return `<circle class="rband" cx="${size / 2}" cy="${size / 2}" r="${r}" style="stroke-dasharray:${(c * (a1 - a0)).toFixed(1)} ${c.toFixed(1)};stroke-dashoffset:${(-c * a0).toFixed(1)};stroke-width:${(w * 0.34).toFixed(1)}"/>`; })() : "";
   // the arc deepens from a pale start to full colour at the tip, and a faint glow of the same colour fills the face
   return `<svg class="rsvg ${cls}" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true" style="--rc:${color};--c:${c.toFixed(1)};--off:${off.toFixed(1)}">
     <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${size}" y1="0" x2="0" y2="${size}"><stop offset="0" style="stop-color:color-mix(in srgb, var(--rc) 55%, #fff)"/><stop offset="1" style="stop-color:var(--rc)"/></linearGradient>
