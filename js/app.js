@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.5.0";
+const VERSION = "8.5.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -122,7 +122,7 @@ function dayNodes(date) {
 function liftMins(w) { return Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5); }
 function liftRowHTML(e, k) {
   const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0;
-  return `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`;
+  return `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${repsTxt(e)}</span></li>`;
 }
 function liftBodyHTML(w, phase) {
   return `<p class="meta">${w.ex.length} lifts, about ${liftMins(w)} min.${phase ? ` ${esc(phase)}.` : ""}</p><ul class="lifts">${w.ex.map(liftRowHTML).join("")}</ul><div class="notes">${w.notes.map(noteHTML).join("")}</div>`;
@@ -159,7 +159,7 @@ function nodeHTML(n, date, ctx) {
   const P = plan(), s = get().settings, isToday = date === iso();
   const head = (title, sub) => `<div class="nk">${esc(n.label)}</div><div class="nt">${esc(title)}</div>${sub ? `<div class="ns">${sub}</div>` : ""}`;
   if (n.kind === "lift") {
-    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${esc(String(e.reps).replace(/\s/g, ""))}</span></li>`).join("")}</ul>`; }
+    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase)}
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
@@ -359,7 +359,8 @@ function focusGroup(a, f) { if (f < 0) return []; if (a.ex[f].ss && a.ex[f + 1])
 // plates, drawn: each one is a slab with its weight stamped on it, heaviest first (that's the order you load them)
 const plateTone = (p) => ({ 45: "p45", 35: "p35", 25: "p25", 10: "p10", 5: "p5", 2.5: "p2" })[p] || "pX";
 const plateGlyphs = (side) => side.length ? `<span class="pgs">${side.map((p) => `<i class="pg ${plateTone(p)}">${p}</i>`).join("")}</span>` : `<span class="fog sm">Empty bar</span>`;
-const repsTxt = (e) => esc(String(e.reps).replace(/\s/g, ""));
+// Rep ranges read with an en dash (6–10), the typographic range mark.
+const repsTxt = (e) => esc(String(e.reps).replace(/\s/g, "").replace(/(\d)-(\d)/g, "$1–$2"));
 // what the next set of an exercise will be: what you set, else what you did on the set before, else Atlas's target
 function setPlan(e, j) {
   const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
@@ -1067,7 +1068,7 @@ async function shareRecap() {
   const stats = [[rc.sets, "sets"], [rc.vol >= 1000 ? (rc.vol / 1000).toFixed(1) + "k" : rc.vol, "lb moved"], [rc.prs.length, "PRs"], [rc.sleep ? (rc.sleep / 60).toFixed(1) : "—", "avg sleep"], [rc.ready ? Math.round(rc.ready) : "—", "readiness"], [rc.streak, "week streak"]];
   stats.forEach(([v, k], i) => { const x = 130 + (i % 3) * 290, y = 590 + Math.floor(i / 3) * 220; g.fillStyle = "#f5f3ee"; g.font = F(800, 96); g.fillText(String(v), x, y); g.fillStyle = "#9aa3b5"; g.font = F(500, 32); g.fillText(k, x, y + 50); });
   g.fillStyle = "#f2b544"; g.font = F(650, 38); rc.prs.slice(0, 3).forEach((p, i) => g.fillText(`New best  ${p.name} ${p.w}×${p.r}`, 130, 1060 + i * 56));
-  g.fillStyle = "#6b7486"; g.font = F(650, 30); g.fillText("Rep", 130, 1240);
+  g.fillStyle = "#8a93a6"; g.font = F(650, 30); g.fillText("Rep", 130, 1240);
   const blob = await new Promise((r) => c.toBlob(r, "image/png")), file = new File([blob], `rep-week-${rc.mon}.png`, { type: "image/png" });
   try { if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();

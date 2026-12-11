@@ -17,10 +17,10 @@ export function lineChart(box, pts, { min, max, fmt = (v) => v, color = "var(--c
     const y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
     const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join("");
     const lab = (v) => { const o = fmt(dec ? Math.round(v * 10) / 10 : Math.round(v)); return dec && typeof o === "number" ? o.toFixed(1) : o; };
-    const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${padL}" x2="${W - padR + 6}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${W - padR + 12}" y="${y(v) + 4}" font-size="11" fill="#6b7486">${lab(v)}</text>`).join("");
+    const grid = [lo, (lo + hi) / 2, hi].map((v) => `<line x1="${padL}" x2="${W - padR + 6}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${W - padR + 12}" y="${y(v) + 4}" font-size="11" fill="var(--dim)">${lab(v)}</text>`).join("");
     const narrow = W < 360;
     const step = Math.max(1, Math.ceil(pts.length / (narrow ? 3 : 5)));
-    const xl = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) && p.label ? `<text x="${x(i)}" y="${H - 4}" font-size="11" fill="#6b7486" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}">${p.label}</text>` : "").join("");
+    const xl = pts.map((p, i) => (i % step === 0 || i === pts.length - 1) && p.label ? `<text x="${x(i)}" y="${H - 4}" font-size="11" fill="var(--dim)" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}">${p.label}</text>` : "").join("");
     const last = pts.length - 1;
     const fill = area && pts.length > 1 ? `<path d="${d}L${x(last)},${H - padB}L${x(0)},${H - padB}Z" fill="${color}" opacity=".08"/>` : "";
     const dots = pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.y)}" r="${i === last ? 5 : 3}" fill="${i === last ? color : "#0b1020"}" stroke="${color}" stroke-width="2"/>`).join("");

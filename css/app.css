@@ -4,7 +4,7 @@
 @font-face { font-family: "Mona"; src: url("../fonts/mona.woff2") format("woff2-variations"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
 :root {
   color-scheme: dark;
-  --slate: #0b1020; --chalk: #f5f3ee; --fog: #9aa3b5; --dim: #6b7486;
+  --slate: #0b1020; --chalk: #f5f3ee; --fog: #9aa3b5; --dim: #8a93a6;
   --fresh: #3ddbb4; --steady: #f2b544; --drained: #f2556b; --iron: #6b7fd7;
   --g1: var(--iron); --g2: #2c3a8c; --g3: #3a2a6e; --gs: 38s;
   --glass: rgba(255, 255, 255, .075); --glass-hi: rgba(255, 255, 255, .13); --edge: rgba(255, 255, 255, .14); --well: rgba(6, 9, 20, .42);
@@ -1256,3 +1256,4 @@ body.boot::after { opacity: 0; }
 .fld.list-in .lbl { flex: 0 1 auto; }
 .fld.list-in .unit { flex: 1 1 0; justify-content: flex-end; }
 .fld.list-in .unit input[type=text] { width: 100% !important; max-width: none; }
+.wbar .clock { font-variant-numeric: tabular-nums; }
