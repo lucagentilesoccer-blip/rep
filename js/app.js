@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.9.0";
+const VERSION = "8.9.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -37,7 +37,7 @@ const FIELD = {
   drained: ["#e0485f", "#7a2c5e", "#2d2a6e", "60s"],
   none: ["#6b7fd7", "#2c3a8c", "#3a2a6e", "45s"],
 };
-function setField(key) { const [a, b, c, s] = FIELD[key] || FIELD.none, r = document.documentElement.style; r.setProperty("--g1", a); r.setProperty("--g2", b); r.setProperty("--g3", c); r.setProperty("--gs", s); }
+function setField(key) { const f = FIELD[key] || FIELD.none, [a, b, c, s] = f, r = document.documentElement.style; r.setProperty("--g1", a); r.setProperty("--g2", b); r.setProperty("--g3", c); r.setProperty("--gs", s); try { localStorage.setItem("rep.field", JSON.stringify(f)); } catch (e) {} }
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
@@ -79,7 +79,7 @@ function render(still = false) {
   lastSig = sig();
 }
 function softRefresh() {
-  if (document.body.classList.contains("enter")) return void setTimeout(softRefresh, 2700); // don't interrupt the launch
+  if (document.body.classList.contains("enter")) return void setTimeout(softRefresh, 1100); // don't interrupt the launch
   if (["workout", "edit"].includes(view) || $("#scrim") || G || scrub) return;
   if (document.activeElement?.matches?.("input, textarea, select")) return;
   if (sig() === lastSig) return;
@@ -2047,10 +2047,13 @@ addEventListener("scroll", () => {
 
 // launch: the one orchestrated entrance
 route();
-// reveal once the bundled font is ready (capped at 600 ms), so text doesn't change font mid-entrance
-// The sequence: the readiness field blooms, the week settles in, the headline is stamped up word by word,
-// the lifts follow one by one, then everything else and the tab bar docks. About 1.6 s, all ease-out.
-Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 500))]).then(() => requestAnimationFrame(() => {
+// Launch: one quick top-to-bottom cascade (Emil: order follows reading order, and an app opened many times a day
+// gets a short entrance). Each section of the screen arrives 45 ms after the one above it, in the order it's drawn,
+// so nothing pops in below an empty gap. The headline still stamps up, timed to its own section. Settled in about 0.7 s.
+// Revealed once the bundled font is ready (capped at 300 ms), so text doesn't change font mid-entrance.
+const ENTER_MS = 1000;
+Promise.race([document.fonts?.ready, new Promise((r) => setTimeout(r, 300))]).then(() => requestAnimationFrame(() => {
+  [...$("#app").children].forEach((el, i) => { const n = Math.min(i, 9); el.style.setProperty("--n", n); el.querySelectorAll(".mast, .lifts").forEach((m) => m.style.setProperty("--d0", `${n * 45 + 120}ms`)); });
   document.body.classList.add("enter"); document.body.classList.remove("boot");
-  setTimeout(() => document.body.classList.remove("enter"), 2600);
+  setTimeout(() => { document.body.classList.remove("enter"); $("#app") && [...$("#app").children].forEach((el) => el.style.removeProperty("--n")); }, ENTER_MS);
 }));

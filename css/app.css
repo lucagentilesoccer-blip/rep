@@ -31,7 +31,7 @@ p { margin: 0; }
 @keyframes drift1 { to { transform: translate(14vw, 10vh) scale(1.12); } }
 @keyframes drift2 { to { transform: translate(-16vw, 8vh) scale(.9); } }
 @keyframes drift3 { to { transform: translate(10vw, -12vh) scale(1.1); } }
-body.boot .aura { opacity: 0; }
+body.boot .aura { opacity: 1; }
 
 /* ── glass ──────────────────────────────────────────────── */
 .glass { position: relative; background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); border: 1px solid var(--edge); border-radius: 24px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 24px 48px -28px rgba(0, 0, 0, .7); }
@@ -525,26 +525,20 @@ body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
 #app.still .vitals .ring .arc { animation: none; }
 .coachline { margin-top: 22px; }
 
-/* ── launch: slow down and let it arrive ───────────── */
+/* ── launch: one quick cascade, top to bottom ────────── */
+/* The field is already the right colour (index.html applies it before the first frame), so it's simply there.
+   Each section of #app arrives in drawing order (--n, set by app.js), 45 ms apart; the week's days and the lifts
+   ripple inside their own section; the headline stamps up with its section. All ease-out, settled in ~0.7 s. */
 body.boot #app, body.boot .tabs { opacity: 0; }
-body.enter .aura { animation: bloom 1.8s var(--out) both; }
-body.enter #app > * { animation: arrive 1s var(--out) both; animation-delay: .75s; }
-body.enter #app > .top { animation-delay: .1s; }
-body.enter #app > .installcue, body.enter #app > .seg { animation-delay: .2s; }
-body.enter #app > .week, body.enter #app > .hero { animation: none; }
-body.enter .week .wd { animation: arrive .9s var(--out) both; animation-delay: calc(.18s + var(--k) * 45ms); }
-body.enter .hero > :not(.mast):not(.lifts) { animation: arrive 1s var(--out) both .62s; }
-body.enter .hero .kick { animation-delay: .3s; }
-body.enter .mast .w > span { animation: stamp 1.05s var(--out) both; animation-delay: calc(.36s + var(--k) * 90ms); }
-body.enter .lifts li { animation: arrive .9s var(--out) both; animation-delay: calc(.7s + var(--k) * 55ms); }
-body.enter #app > .vitals { animation-delay: .9s; }
-body.enter #app > .coachline { animation-delay: 1s; }
-body.enter #app > :nth-child(n+7) { animation-delay: 1.08s; }
-body.enter .tabs { animation: dock 1.1s var(--spring) both .55s; }
-@keyframes bloom { from { opacity: 0; transform: scale(1.14); } }
-@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+body.enter #app > * { animation: arrive .42s var(--out) both; animation-delay: calc(var(--n, 0) * 45ms + 40ms); }
+body.enter #app > .week { animation: none; }
+body.enter .week .wd { animation: arrive .36s var(--out) both; animation-delay: calc(60ms + var(--k) * 18ms); }
+body.enter .mast .w > span { animation: stamp .5s var(--out) both; animation-delay: calc(var(--d0, 160ms) + var(--k) * 45ms); }
+body.enter .lifts li { animation: arrive .36s var(--out) both; animation-delay: calc(var(--d0, 160ms) + 140ms + var(--k) * 28ms); }
+body.enter .tabs { animation: dock .55s var(--spring) both .12s; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 @keyframes stamp { from { transform: translateY(108%); } }
-@keyframes dock { from { opacity: 0; transform: translateY(40px) scale(.92); } }
+@keyframes dock { from { opacity: 0; transform: translateY(28px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { body.boot #app, body.boot .tabs { opacity: 1; } }
 
 /* ── v6.6 Settings ─────────────────────────────────── */

@@ -14,6 +14,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/mona.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<script>/* today's colour field from last time, applied before the first frame so the background never fades in from the default */
+try { const f = JSON.parse(localStorage.getItem("rep.field") || "null"); if (f) { const r = document.documentElement.style; ["--g1", "--g2", "--g3", "--gs"].forEach((k, i) => r.setProperty(k, f[i])); } } catch (e) {}</script>
 </head>
 <body class="boot">
 <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
