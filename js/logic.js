@@ -113,14 +113,55 @@ export function strengthToday(date = iso()) {
   return { pct: fx.slope * (r.score - 70), score: r.score, ...fx };
 }
 // reps you should get at a weight today on set j (later sets lose a little to fatigue), from your recent bests
-export function predictReps(e, w, j = 0, date = iso()) {
+export function predictReps(e, w, j = 0, date = iso(), raw = false) {
   // your recent level: the last session counts most, the two before it keep one great or bad day from dominating
   const h = exerciseHistory(e.id).filter((x) => x.date < date).slice(-3);
   const typ = h.length ? 0.6 * h[h.length - 1].e1rm + 0.4 * (h.reduce((t, x) => t + x.e1rm, 0) / h.length) : e.typ; w = +w;
   if (!typ || !w || e.log === false) return null;
   const st = strengthToday(date), est = typ * (1 + (st?.pct || 0));
-  const r = 30 * (est / w - 1) - j * 0.45;
+  // raw = the formula alone (what gets saved with each set so Rep can grade itself); otherwise add what it has learned about this lift
+  const r = 30 * (est / w - 1) - j * 0.45 + (raw ? 0 : predBias(e.id, date).bias);
   return r < 1 ? 0 : Math.min(30, Math.round(r));
+}
+// ── Rep grades its own predictions ───────────────────
+// Every logged set keeps the raw prediction it was given (s.pred). Comparing that to the reps you actually did shows
+// how far off the formula runs for each lift. Sets where the default was capped at the top of the range are left out
+// (logging the cap says nothing about how many you had in you).
+function graded(id, before) {
+  const out = [];
+  for (const s of lifts()) {
+    if (before && s.date >= before) continue;
+    for (const e of s.ex) {
+      if (id && e.id !== id) continue;
+      const top = topRep(e.reps);
+      for (const x of e.sets || []) if (x.done && x.pred != null && x.r > 0 && !(top && x.pred > top && x.r === top)) out.push({ date: s.date, id: e.id, err: x.r - x.pred });
+    }
+  }
+  return out;
+}
+// How many reps the formula usually misses by on this lift, trusted more as sets pile up (half-trusted at 4 sets).
+export function predBias(id, date = iso()) {
+  const g = graded(id, date).slice(-12);
+  if (!g.length) return { bias: 0, n: 0 };
+  const m = g.reduce((t, x) => t + x.err, 0) / g.length;
+  return { bias: Math.max(-4, Math.min(4, m * (g.length / (g.length + 4)))), n: g.length };
+}
+// How good the predictions are, and whether they're getting better: share within one rep, recent vs earlier.
+export function predictionStats(date = iso()) {
+  // one pass in date order: each set is graded against the correction learned from that lift's earlier days only
+  const g = graded(null).filter((x) => x.date <= date), past = new Map(), pts = [];
+  let day = null, pending = [];
+  const flush = () => { for (const x of pending) { const a = past.get(x.id) || []; a.push(x.err); if (a.length > 12) a.shift(); past.set(x.id, a); } pending = []; };
+  for (const x of g) {
+    if (x.date !== day) { flush(); day = x.date; }
+    const a = past.get(x.id) || [], m = a.length ? a.reduce((t, v) => t + v, 0) / a.length : 0;
+    const bias = Math.max(-4, Math.min(4, m * (a.length / (a.length + 4))));
+    pts.push(Math.abs(x.err - bias)); pending.push(x);
+  }
+  if (pts.length < 8) return { n: pts.length, ready: false };
+  const share = (a) => Math.round((a.filter((v) => v <= 1).length / a.length) * 100);
+  const half = Math.floor(pts.length / 2), early = pts.slice(0, half), late = pts.slice(half);
+  return { n: pts.length, ready: true, within1: share(pts), recent: share(late), earlier: share(early), mae: +(pts.reduce((t, v) => t + v, 0) / pts.length).toFixed(1) };
 }
 export function loggedExercises() {
   const m = new Map();
@@ -177,11 +218,11 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
       const fine = factor === 1 && !drained;
       let up = step(topW);
       if (hit && allEasy) up = step(up);
-      if (fine && hit && wentMax) { target = topW; why = "You hit your reps, but a set went all-out. Same weight today until it feels solid."; }
+      if (fine && hit && wentMax) { target = topW; why = "You hit your reps but one set went all-out, so hold this weight until it feels solid."; }
       else if (fine && hit) { target = up; why = allEasy ? `You hit the top of the range and it felt easy, so go up ${up - topW} lb.` : `You hit the top of the range last time, so go up ${up - topW} lb.`; }
       else if (fine && allEasy && eff.length >= prev.sets.length) { target = step(topW); why = `Every set felt easy last time, so go up ${target - topW} lb.`; }
-      else { target = topW; const lo = prev.sets.filter((x) => x.r < topRep(e.reps)).length; why = fine && topRep(e.reps) ? (wentMax ? "A set went all-out last time. Same weight until it feels solid." : `Same weight. Get ${lo > 1 ? "every set" : "the last set"} to ${topRep(e.reps)} reps and it goes up next time.`) : ""; }
-      if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : e.db ? dbSnap(topW * factor) : Math.round((topW * factor) / 5) * 5; why = `Restart weight, about ${Math.round((1 - factor) * 100)}% lighter.`; }
+      else { target = topW; const lo = prev.sets.filter((x) => x.r < topRep(e.reps)).length; why = fine && topRep(e.reps) ? (wentMax ? "A set went all-out last time, so hold this weight until it feels solid." : `Same weight this week: get ${lo > 1 ? "every set" : "the last set"} to ${topRep(e.reps)} reps and it goes up next time.`) : ""; }
+      if (factor < 1 && topW) { target = e.bar ? loadable(topW * factor, -1) : e.db ? dbSnap(topW * factor) : Math.round((topW * factor) / 5) * 5; why = `New cycle, so restart about ${Math.round((1 - factor) * 100)}% lighter and build back up.`; }
       if (e.db && target) target = dbSnap(target);
     }
     const rows = Array.from({ length: S.kind === "lift" ? sets : 0 }, (_, i) => ({

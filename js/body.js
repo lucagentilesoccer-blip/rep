@@ -34,6 +34,14 @@ function baseline(key, date, days = 21) {
   const v = []; for (let i = 1; i <= days; i++) { const h = get().health[addDays(date, -i)]; if (h?.[key] != null) v.push(h[key]); }
   return v.length >= 3 ? avg(v) : null;
 }
+// Your normal and how much you usually vary around it. With a week of readings the spread is your own;
+// before that it falls back to a typical spread (HRV about 15%, resting HR about 5%).
+function norm(key, date, fallbackCv, days = 21) {
+  const v = []; for (let i = 1; i <= days; i++) { const h = get().health[addDays(date, -i)]; if (h?.[key] != null) v.push(+h[key]); }
+  if (v.length < 3) return null;
+  const m = avg(v), sd = v.length >= 7 ? Math.sqrt(avg(v.map((x) => (x - m) ** 2))) : 0;
+  return { m, sd: Math.max(sd, m * fallbackCv * 0.5) || m * fallbackCv, n: v.length, own: v.length >= 7 };
+}
 
 // ── Readiness (0-100) ────────────────────────────────
 // Sleep, HRV and resting HR vs your own baseline, today's soreness, and the last 2 days of load.
@@ -47,18 +55,27 @@ export function readiness(date = iso(), sim = null) {
   // Apple Watch HRV is spot readings and noisy night to night, so the score uses a 3-day average against your
   // 3-week normal (the trend is what research finds useful), and gives it a bit less weight than sleep.
   const hv3 = sim ? [h.hrv].filter((v) => v != null) : [0, 1, 2].map((i) => healthOn(addDays(date, -i))?.hrv).filter((v) => v != null), hva = hv3.length ? avg(hv3) : null;
-  if (h.hrv != null) parts.push({ k: "HRV", w: 0.2, s: bh ? clamp(60 + ((hva - bh) / (bh * 0.25)) * 40, 0, 100) : 70, v: `${Math.round(h.hrv)} ms`, d: bh ? `${delta(hva, bh, "ms")}${hv3.length > 1 ? ", 3-day avg" : ""}` : "Building your baseline" });
+  // Scored against your own normal and your own day-to-day spread: your usual reading lands at 75 (fine to train),
+  // one usual swing better or worse moves it about 15. Until there's a baseline it's shown but doesn't count.
+  const nh = sim ? (bh ? { m: bh, sd: bh * 0.15 } : null) : norm("hrv", date, 0.15);
+  if (h.hrv != null) parts.push({ k: "HRV", w: nh ? 0.2 : 0, s: nh ? clamp(75 + ((hva - nh.m) / nh.sd) * 15, 0, 100) : null, v: `${Math.round(h.hrv)} ms`, d: nh ? `${delta(hva, nh.m, "ms")}${hv3.length > 1 ? ", 3-day avg" : ""}` : "Building your baseline, not counted yet" });
   const br = baseline("rhr", date);
-  if (h.rhr != null) parts.push({ k: "Resting HR", w: 0.15, s: br ? clamp(60 - ((h.rhr - br) / (br * 0.08)) * 40, 0, 100) : 70, v: `${Math.round(h.rhr)} bpm`, d: br ? delta(h.rhr, br, "bpm") : "Building your baseline" });
+  const nr = sim ? (br ? { m: br, sd: br * 0.05 } : null) : norm("rhr", date, 0.05);
+  if (h.rhr != null) parts.push({ k: "Resting HR", w: nr ? 0.15 : 0, s: nr ? clamp(75 - ((h.rhr - nr.m) / nr.sd) * 15, 0, 100) : null, v: `${Math.round(h.rhr)} bpm`, d: nr ? delta(h.rhr, nr.m, "bpm") : "Building your baseline, not counted yet" });
   const ck = sim ? sim.ck : get().checkins.filter((c) => c.date === date).pop();
   if (ck) parts.push({ k: "Soreness", w: 0.25, s: 100 - ck.level * 10, v: `${ck.level}/10`, d: ck.areas?.length ? ck.areas.join(" + ") : "Overall" });
-  const ld = load2d(date);
-  if (ld > 0) parts.push({ k: "Last 48 h", w: 0.12, s: clamp(100 - (ld / 1200) * 60, 25, 100), v: `${Math.round(ld)} load`, d: ld > 900 ? "Heavy couple of days" : "Manageable" });
-  if (!parts.length) return null;
-  const W = parts.reduce((t, p) => t + p.w, 0);
-  const score = Math.round(parts.reduce((t, p) => t + p.s * p.w, 0) / W);
+  // Training in the last two days. A rest day counts too (it's good news), as long as you've been training lately.
+  const ld = load2d(date), training = ld > 0 || lifts().some((s) => s.date >= addDays(date, -14) && s.date <= date);
+  if (training) parts.push({ k: "Last 48 h", w: 0.12, s: clamp(100 - (ld / 1200) * 60, 25, 100), v: ld ? `${Math.round(ld)} load` : "Rest", d: ld > 900 ? "Heavy couple of days" : ld ? "Manageable" : "Rested" });
+  const counted = parts.filter((p) => p.w > 0);
+  if (!counted.length) return null;
+  // Never let one number be the whole score: with a single signal, the result is pulled halfway toward a neutral 70
+  // and flagged, so one short night or one sore morning can't swing it to an extreme on its own.
+  const W = counted.reduce((t, p) => t + p.w, 0), raw = counted.reduce((t, p) => t + p.s * p.w, 0) / W;
+  const score = Math.round(counted.length >= 2 ? raw : (raw + 70) / 2);
   const band = score >= 75 ? { key: "ready", t: "Ready to push", d: "Hit the top of your ranges today." } : score >= 50 ? { key: "steady", t: "Train steady", d: "Do the plan, but don't chase PRs." } : { key: "low", t: "Recover first", d: "Minimum session or recovery. Sleep early tonight." };
-  return { score, parts, ...band, partial: parts.length < 3 };
+  const confidence = counted.length >= 4 ? "high" : counted.length >= 2 ? "medium" : "low";
+  return { score, parts, ...band, signals: counted.length, confidence, partial: counted.length < 3 };
 }
 const hm = (min) => `${Math.floor(min / 60)}h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 const delta = (v, b, u) => { const d = Math.round(v - b); return d === 0 ? "At your baseline" : `${d > 0 ? "+" : ""}${d} ${u} vs your normal`; };
@@ -134,7 +151,7 @@ export function strain(date = iso()) {
   const L = strainLoad(date), pct = Math.round(100 * (1 - Math.exp(-L.total / k)));
   const rec = readiness(date), mid = rec ? 22 + rec.score * 0.55 : 55, target = [Math.round(mid - 10), Math.round(mid + 10)];
   const parts = [];
-  for (const s of lifts()) if (s.date === date) parts.push({ k: s.title || "Lift", v: Math.round(Math.max(20, ((s.endedAt || s.startedAt) - s.startedAt) / 6e4) * 7) });
+  for (const s of lifts()) if (s.date === date) parts.push({ k: s.title || "Lift", v: liftLoad(s) });
   for (const l of get().loads) if (l.date === date) parts.push({ k: l.label || l.kind || "Session", v: l.min * l.rpe });
   if (L.watch > L.logged) parts.push({ k: "Other Watch activity", v: Math.round(L.watch - L.logged) });
   const where = pct < target[0] ? "under" : pct > target[1] ? "over" : "in";
@@ -149,7 +166,7 @@ export function energy(date = iso(), now = Date.now()) {
   const bed = day0 + 22.5 * H, st = strain(date);
   // when the day's training happened, so the drop shows at the right time
   const hits = [];
-  for (const s of lifts()) if (s.date === date) hits.push({ t: s.endedAt || s.startedAt, v: Math.max(20, ((s.endedAt || s.startedAt) - s.startedAt) / 6e4) * 7 });
+  for (const s of lifts()) if (s.date === date) hits.push({ t: s.endedAt || s.startedAt, v: liftLoad(s) });
   for (const l of get().loads) if (l.date === date) hits.push({ t: day0 + 18 * H, v: l.min * l.rpe });
   const totalHit = hits.reduce((t, x) => t + x.v, 0) || 1, trainDrain = st.pct * 0.4;
   const at = (t) => {
@@ -173,8 +190,20 @@ export function scoreHistory(kind, days = 14, date = iso()) {
 export function loadOn(date) {
   let t = 0;
   for (const l of get().loads) if (l.date === date) t += l.min * l.rpe;
-  for (const s of lifts()) if (s.date === date) t += Math.max(20, Math.round(((s.endedAt || s.startedAt) - s.startedAt) / 6e4)) * 7;
+  for (const s of lifts()) if (s.date === date) t += liftLoad(s);
   return t;
+}
+// One lift session's load: minutes times effort (session RPE). Minutes are capped by the work actually logged
+// (about 4 minutes a set plus 10), so leaving Rep open after you finish doesn't inflate it; effort comes from how
+// you rated your sets (easy 5, solid 7, hard 8.5, all-out 10), 7 when you didn't rate them.
+const RPE = { easy: 5, solid: 7, hard: 8.5, max: 10 };
+export function liftLoad(s) {
+  const sets = (s.ex || []).flatMap((e) => (e.sets || []).filter((x) => x.done));
+  const open = Math.max(0, ((s.endedAt || s.startedAt) - s.startedAt) / 6e4);
+  const mins = Math.max(15, Math.min(open || sets.length * 3, sets.length * 4 + 10));
+  const rated = sets.map((x) => RPE[x.rpe]).filter(Boolean);
+  const rpe = rated.length ? rated.reduce((a, c) => a + c, 0) / rated.length : 7;
+  return Math.round(mins * rpe);
 }
 function load2d(date) { return loadOn(addDays(date, -1)) + loadOn(date) * 0.5; }
 export function loadSeries(days = 28, date = iso()) { return Array.from({ length: days }, (_, i) => { const d = addDays(date, i - days + 1); return { date: d, v: loadOn(d) }; }); }

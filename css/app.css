@@ -1312,3 +1312,27 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .sctabs a { min-height: 44px; }
 .fld input[type=number] { min-height: 44px; }
 .count small { font-size: 12px; }
+/* Atlas's orb: a soft light halo on top of the colour glow, so it reads on any aura colour */
+.breath { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 14px 1px var(--g1), 0 0 26px rgba(245, 243, 238, .16); }
+/* The rest-timer note slides open from 0 height; clip only its bottom edge so the orb's glow isn't cut into a square */
+.ratlas > * { overflow: visible; min-height: 0; clip-path: inset(-30px -30px 0 -30px); }
+.rnote { padding-bottom: 12px; margin-bottom: -10px; }
+.rnote .breath { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 8px 1px var(--g1), 0 0 12px rgba(245, 243, 238, .14); }
+/* Workout: what you did last time, as one line (the big numbers already say today's plan) */
+.lastln { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, .05); }
+.lastln span { font-size: 14px; color: var(--fog); }
+.lastln b { font-size: 19px; }
+.lastln b small { font-size: .6em; color: var(--fog); margin: 0 2px; }
+.cue > span:last-child { -webkit-line-clamp: 2; }
+.cue .cue-k { display: inline; font-size: inherit; opacity: 1; margin: 0 2px 0 0; }
+/* Pace in the workout header: one glance tells you to speed up or that you're fine */
+.wbar .pace { font-weight: 600; }
+.wbar .pace.on { color: var(--fresh); }
+.wbar .pace.behind { color: var(--steady); }
+.wbar .pace.ahead { color: var(--fog); }
+.wbar .clock { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Emil: logging a set happens dozens of times a workout, so its feedback stays quick (under 300ms) */
+.tok.pop { animation-duration: .26s; }
+.tok.pop::before { animation-duration: .32s; }
+.ex.now.arrive { animation-duration: .4s; }
+.ex.now.leaving { animation-duration: .24s; }

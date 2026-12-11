@@ -53,6 +53,12 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - Atlas notes outside the Atlas tab (Health, Progress, Today) show one sentence (`leadSplit`); the full note lives in Noticing on the Atlas tab.
 - Small controls that must stay visually small get a 44px hit area from an invisible `::before` (see the "screen pass" block in app.css). Text never goes under 12px.
 - Errors go through `errHint(e)`: say what failed and what to do next, never the raw `e.message`.
+- Workout screen says each thing once: the big numbers are today's plan, `gmLine` gives the rep range (plus a note only when the prediction is outside it) and rest, `.lastln` is what you did last time (`whenLabel`), and Atlas is one sentence (`leadSplit` of `e.why`, else the `lift` cue). No "Set 1 of 2" text (the tokens show it) and no "of N" on the log button. Keep `why` strings in logic.js to a single sentence.
+- Pace (`pace`/`paceHTML`): from the first logged set, each set should take `SET_WORK` (40 s) plus its rest; within 90 s is "On pace", otherwise "N min behind" (steady) or "N min ahead", plus minutes left. Shown in the workout header.
+- Swap (••• menu, first row): `swapOptions` lists the plan's alternatives, then library lifts with the same main muscle ranked by overlap, each with what it works and when you last did it.
+- Predictions learn: `logSet` stores the raw prediction on each set (`s.pred`, kept by `saveWorkout`). `predBias` learns the per-lift miss from the last 12 graded sets (shrunk n/(n+4), capped ±4) and `predictReps` adds it; sets capped at the top of the range aren't graded. `predictionStats` (one pass, date order) feeds a Noticing card and the widget summary for Atlas.
+- Recovery never rides on one number: HRV and resting HR are scored as z-scores against your own 21-day normal and spread (your usual = 75, one usual swing ≈ 15), and don't count until a baseline exists. A rest day counts as a signal when you've trained in the last 14 days. With a single signal the score is pulled halfway to 70. `readiness` returns `signals` and `confidence`; the Recovery page says how many signals it used.
+- Lift load (`liftLoad`): minutes capped at about 4 per logged set plus 10, times effort from your set ratings (easy 5, solid 7, hard 8.5, all-out 10; 7 if unrated). Strain, Energy and the 48 h load all use it.
 
 ## Testing
 Run `python3 -m http.server`, open the app at 390×844, and click through Today → check-in → workout → finish, plus Body, Progress and Atlas.

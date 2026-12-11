@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.8.0";
+const VERSION = "8.9.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -293,7 +293,7 @@ const noteHTML = (n) => `<div class="note ${n.tone}"><div><b>${esc(n.t)}</b><p>$
 function readyDetail() {
   const r = B.readiness(); if (!r) return;
   sheet(`<div class="xs fog" style="text-align:center">Recovery today</div><div class="big plate" style="color:${COL[BAND[r.key]]}" data-count="${r.score}">${r.score}</div><h2 style="text-align:center;font-size:26px;margin-top:8px">${esc(r.t)}</h2><p class="fog" style="text-align:center;margin-top:4px">${esc(r.d)}</p>
-    <div class="sec">What's behind it</div><div class="list">${r.parts.map((p) => `<div class="mrow"><span><b style="font-weight:600">${esc(p.k)}</b><br><span class="xs fog">${esc(p.d)}</span></span><span class="meter"><i style="width:${p.s}%;background:${COL[toneOf(p.s)]}"></i></span><span class="num sm" style="text-align:right">${esc(p.v)}</span></div>`).join("")}</div>
+    <div class="sec">What's behind it</div><div class="list">${r.parts.map((p) => `<div class="mrow"><span><b style="font-weight:600">${esc(p.k)}</b><br><span class="xs fog">${esc(p.d)}</span></span><span class="meter"><i style="width:${p.s ?? 0}%;background:${p.s == null ? "transparent" : COL[toneOf(p.s)]}"></i></span><span class="num sm" style="text-align:right">${esc(p.v)}</span></div>`).join("")}</div>
     ${(() => { const st = L.strengthToday(), tm = B.tomorrow(); if (!st && !tm) return ""; const pct = st ? Math.round(st.pct * 100) : 0;
       return `<div class="sec">What it predicts</div><dl class="meaning">
         ${st ? `<div><dt>Today: ${pct > 0 ? "+" : ""}${pct}% strength</dt><dd>${st.learned ? `Learned from your own ${st.n} lift days: on days like this you lift about ${Math.abs(pct)}% ${pct >= 0 ? "above" : "below"} your usual.` : `A starting guess for now. After 6 lift days with Watch data (you have ${st.n}), Rep learns how much readiness actually moves your lifts.`} Your workout's predicted reps use this.</dd></div>` : ""}
@@ -389,7 +389,7 @@ function liftCue(e) {
 }
 VIEWS.workout = () => {
   const a = get().active, f = focusIndex(a), group = focusGroup(a, f), done = setsDone(a), all = setsAll(a);
-  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span class="fog">${done} of ${all} sets</span></div></div><button class="btn chalk" data-act="w-finish">Finish</button>
+  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span id="pace">${paceHTML(a, done, all)}</span></div></div><button class="btn chalk" data-act="w-finish">Finish</button>
     <span class="wsegs" aria-hidden="true">${a.ex.map((e, i) => { const d = e.sets.filter((q) => q.done).length; return `<i class="${group.includes(i) ? "on" : ""}" style="--p:${e.sets.length ? d / e.sets.length : 0}"></i>`; }).join("")}</span></div>`;
   if (f < 0) {
     x += `<section class="allset"><div class="nk">All sets logged</div>${mastHTML("Nice work.")}<p class="meta">${done} sets in ${mmss((Date.now() - a.startedAt) / 1000)}. Save it and Atlas will fold it into next time.</p><button class="btn chalk block" data-act="w-finish" style="margin-top:18px">Finish workout</button></section>`;
@@ -416,7 +416,7 @@ function exHTML(e, i) {
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
     : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="Weight ${tw || "not set"} lb, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">Weight</span>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
-</div><div class="gm">${cur >= 0 ? `Set ${cur + 1} of ${e.sets.length}. ` : ""}Aim for ${repsTxt(e)} reps${e.rest ? `, then ${mmss(e.rest)} rest` : ""}.</div>`;
+</div><div class="gm">${gmLine(e, sp)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
     const lab = s.done ? (simple ? I.check : `${s.w ? `${s.w}<small>×</small>` : ""}${s.r}`) : simple ? j + 1 : `${j + 1}`;
@@ -444,14 +444,17 @@ function whenLabel(d) {
 function factsHTML(e, w, sp, cue) {
   const ps = e.prev?.sets || [], sameW = ps.length && ps.every((q) => +q.w === +ps[0].w);
   const lastV = !ps.length ? "" : sameW ? `${ps[0].w || "BW"}<small>×</small>${ps.map((q) => q.r).join(", ")}` : ps.map((q) => `${q.w || "BW"}×${q.r}`).join(", ");
-  const hi = L.topRep(e.reps), lo = L.lowRep(e.reps), pred = sp.pred;
-  const tag = pred == null ? "" : pred > hi + 1 ? `<em class="up">Past the range</em>` : lo && pred < lo ? `<em class="dn">Under the range</em>` : "";
-  const line = (cue || (e.why ? (e.why.length <= 95 ? e.why : leadSplit(e.why)[0]) : "") || e.note || "").trim();
-  if (!lastV && pred == null && !line) return "";
-  // Atlas's plan for this exercise this week: the weight and rep goal, then why (and Atlas's own cue when the Atlas worker has written one)
-  const goal = e.target && e.log !== false ? `${e.target} lb for ${repsTxt(e)} reps.` : "";
-  return `<div class="facts">${lastV ? `<div><span>${whenLabel(e.prev.date)}</span><b class="plate">${lastV}</b></div>` : ""}${pred != null && w ? `<div><span>Predicted today</span><b class="plate">${pred}<small> reps</small></b>${tag}</div>` : ""}</div>
-    ${line || goal ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span><b class="cue-k">Atlas, this week</b> ${goal ? `<b>${goal}</b> ` : ""}${esc(line)}</span></p>` : ""}`;
+  // Atlas says one thing: what to do with this lift this week and why. The weight and reps are already the big numbers above.
+  const line = leadSplit((e.why || cue || e.note || "").replace(/^Atlas:\s*/, "").trim())[0];
+  if (!lastV && !line) return "";
+  return `${lastV ? `<div class="lastln"><span>${whenLabel(e.prev.date)}</span><b class="plate">${lastV}</b></div>` : ""}
+    ${line ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span><b class="cue-k">Atlas</b> ${esc(line)}</span></p>` : ""}`;
+}
+// Under the big numbers: the rep range, what Rep predicts you'll get (only when it says something the range doesn't), and the rest.
+function gmLine(e, sp) {
+  const hi = L.topRep(e.reps), lo = L.lowRep(e.reps), p = sp?.pred;
+  const tag = p == null ? "" : p > hi + 1 ? ", and you're past it, so this weight should go up soon" : lo && p < lo ? ", and you're under it, so going lighter is fine" : "";
+  return `Aim for ${repsTxt(e)} reps${tag}${e.rest ? `. Rest ${mmss(e.rest)}` : ""}.`;
 }
 // "Predicted 9 reps at 135 today": from your recent bests on this lift, adjusted for this morning's readiness
 function predLine(e, w, pred) {
@@ -475,15 +478,34 @@ function updDock() {
   if (!n) return;
   const needW = n.e.log !== false && n.w === "";
   logDock.innerHTML = needW ? `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Set ${n.j + 1}: pick a weight</span><span class="lv plate"><small>lb</small></span></button>`
-    : `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Log set ${n.j + 1}<small>of ${n.e.sets.length}</small></span><span class="lv plate">${n.e.log === false ? repsTxt(n.e) : `${n.w || "BW"}<small> × </small>${n.r || "?"}`}</span></button>`;
+    : `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Log set ${n.j + 1}</span><span class="lv plate">${n.e.log === false ? repsTxt(n.e) : `${n.w || "BW"}<small> × </small>${n.r || "?"}`}</span></button>`;
 }
 logDock.addEventListener("click", () => {
   const n = nextSet(); if (!n) return;
   if (n.e.log !== false && n.w === "") return dialSheet(n.i, n.j, "w");
   logSet(n.i, n.j);
 });
+// Pace: are you moving at the speed the plan assumes? Measured from your first logged set (warm-ups don't count),
+// each set is expected to take about 40 s of work plus that exercise's rest. Within 90 s either way is "on pace".
+const SET_WORK = 40;
+function pace(a) {
+  const done = a.ex.flatMap((e) => e.sets.filter((s) => s.done && s.at).map((s) => ({ at: s.at, rest: e.rest || 60 }))).sort((x, y) => x.at - y.at);
+  const left = a.ex.reduce((t, e) => t + e.sets.filter((s) => !s.done).length * (SET_WORK + (e.rest || 60)), 0);
+  if (done.length < 2) return { diff: null, left };
+  const actual = (done[done.length - 1].at - done[0].at) / 1000;
+  const expected = done.slice(0, -1).reduce((t, d) => t + d.rest + SET_WORK, 0);
+  return { diff: actual - expected, left };
+}
+function paceHTML(a, done, all) {
+  const p = pace(a), mins = (s) => Math.max(1, Math.round(Math.abs(s) / 60));
+  if (p.diff == null) return `<span class="fog">${done} of ${all} sets</span>`;
+  const left = p.left ? `, ${mins(p.left)} min left` : "";
+  if (Math.abs(p.diff) < 90) return `<span class="pace on">On pace${left}</span>`;
+  const short = p.left ? `, ${mins(p.left)} left` : "";
+  return p.diff > 0 ? `<span class="pace behind">${mins(p.diff)} min behind${short}</span>` : `<span class="pace ahead">${mins(p.diff)} min ahead${short}</span>`;
+}
 let clockT;
-after.workout = () => { updDock(); clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"); if (!c || !get().active) return clearInterval(clockT); c.textContent = mmss((Date.now() - get().active.startedAt) / 1000); }, 1000); };
+after.workout = () => { updDock(); clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"), a = get().active; if (!c || !a) return clearInterval(clockT); c.textContent = mmss((Date.now() - a.startedAt) / 1000); }, 1000); };
 // how this set compares with the same set last time, in a few words
 function setDelta(e, j, s) {
   const p = e.prev?.sets?.[j] || e.prev?.sets?.at(-1); if (!p || e.log === false) return "";
@@ -513,6 +535,8 @@ function logSet(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
   if (e.log !== false) { const sp = setPlan(e, j); s.w = sp.w === "" ? 0 : sp.w; s.r = sp.r === "" ? 0 : sp.r; }
   s.done = true; s.at = Date.now();
+  // keep the raw prediction for this set so Rep can learn how far off it runs on this lift
+  if (e.log !== false && s.w > 0) { const p0 = L.predictReps(e, s.w, j, a.date, true); if (p0 != null) s.pred = p0; }
   // carry the weight forward to the next sets you haven't touched
   if (e.log !== false) e.sets.slice(j + 1).forEach((q) => { if (!q.done && (q.w === "" || q.w == null)) q.w = s.w; });
   let pr = false;
@@ -594,10 +618,10 @@ function exMore(i) {
   const e = get().active.ex[i], tw = e.target || setPlan(e, Math.max(0, e.sets.findIndex((q) => !q.done))).w;
   const row = (act, t, s, extra = "") => `<button class="r" data-act="${act}" data-i="${i}" ${extra}><span class="grow"><span class="t">${t}</span>${s ? `<br><span class="s">${s}</span>` : ""}</span><span class="chev">${I.chev}</span></button>`;
   sheet(`<div class="nk">Exercise ${i + 1}</div><h2 style="font-size:28px;margin:2px 0 14px">${esc(e.name)}</h2><div class="list">
+    ${swapOptions(e).length ? row("swap", "Swap exercise", "Same muscles, different movement") : ""}
     ${row("set-add", "Add a set", `${e.sets.length} now`)}
     ${e.sets.length > 1 && !e.sets.at(-1).done ? row("set-pop", "Remove a set", `Leaves ${e.sets.length - 1}`) : ""}
     ${e.bar ? row("plates", "Plate calculator", "", `data-v="${tw || get().settings.bar}"`) : ""}
-    ${e.alts?.length || e.orig ? row("swap", "Swap exercise", "Same muscles, different movement") : ""}
     ${row("ex-info", "How to do it", "", `data-v="${esc(e.id)}"`)}
     ${row("ex-skip", "Skip for today", "Moves on to the next one")}</div>
     <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
@@ -605,17 +629,34 @@ function exMore(i) {
 
 let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 300); };
 
+// Swap: the plan's own alternatives first, then library lifts that work the same main muscle, ranked by how much they overlap.
+// Each shows what it works and when you last did it, so you can pick one you have numbers for.
+function swapOptions(e) {
+  const curId = e.id, base = e.orig || e, muscles = (EXERCISES[base.id]?.muscles || base.muscles || e.muscles || []);
+  const main = muscles[0], seen = new Set([curId]), out = [];
+  const add = (id, name) => { if (!id || seen.has(id)) return; seen.add(id); out.push({ id, name: name || EXERCISES[id]?.name || id }); };
+  if (e.orig) add(e.orig.id, e.orig.name);
+  for (const x of base.alts || []) add(x.id, x.name);
+  const lib = Object.entries(EXERCISES).filter(([id, x]) => !seen.has(id) && main && x.muscles?.[0] === main)
+    .map(([id, x]) => [id, x, x.muscles.filter((m) => muscles.includes(m)).length]).sort((p, q) => q[2] - p[2]).slice(0, 6);
+  for (const [id, x] of lib) add(id, x.name);
+  return out.map((o) => { const lib = EXERCISES[o.id], h = L.exerciseHistory(o.id), last = h[h.length - 1];
+    const what = (lib?.muscles || []).slice(0, 2).map((m) => B.MUSCLES[m] || m).join(" and ");
+    return { ...o, sub: [what, last ? `last ${fmt(last.date, { month: "short", day: "numeric" })}` : "new to you"].filter(Boolean).join(", ") }; });
+}
 function swapSheet(i) {
-  const e = get().active.ex[i];
+  const e = get().active.ex[i], opts = swapOptions(e);
   sheet(`<h2 style="font-size:26px">Swap ${esc(e.name)}</h2><p class="fog sm" style="margin:6px 0 12px">Same muscles, different movement. Handy if something pinches or the station's busy.</p>
-    <div class="list">${[{ id: e.orig?.id || e.id, name: e.orig?.name || e.name }, ...(e.orig?.alts || e.alts)].filter((a) => a.id !== e.id).map((a) => `<button class="r" data-act="swap-to" data-i="${i}" data-id="${esc(a.id)}" data-name="${esc(a.name)}"><span class="grow t">${esc(a.name)}</span><span class="chev">${I.chev}</span></button>`).join("")}</div>
+    ${opts.length ? `<div class="list">${opts.map((a) => `<button class="r" data-act="swap-to" data-i="${i}" data-id="${esc(a.id)}" data-name="${esc(a.name)}"><span class="grow"><span class="t">${esc(a.name)}</span><br><span class="s">${esc(a.sub)}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`
+      : `<p class="fog">No other exercise in the library works the same muscles yet. You can add one in Settings, Workouts and week.</p>`}
     <div class="stack"><button class="btn ghost block" data-act="close">Keep ${esc(e.name)}</button></div>`);
 }
 function swapTo(i, id, name) {
   const a = get().active, e = a.ex[i];
-  e.orig ||= { id: e.id, name: e.name, alts: e.alts, bar: e.bar };
+  e.orig ||= { id: e.id, name: e.name, alts: e.alts, bar: e.bar, db: e.db, muscles: e.muscles };
   const back = id === e.orig.id;
-  e.id = id; e.name = name; e.bar = back ? e.orig.bar : false;
+  const lib = EXERCISES[id];
+  e.id = id; e.name = name; e.bar = back ? e.orig.bar : !!lib?.bar; e.db = back ? e.orig.db : !!lib?.db; e.muscles = back ? e.orig.muscles : lib?.muscles || e.muscles;
   e.prev = L.prevSets(id, iso(new Date(parse(a.date) - 864e5)));
   e.target = e.prev ? Math.max(...e.prev.sets.map((s) => s.w)) : null; e.why = "";
   e.sets.forEach((s) => { if (!s.done) { s.w = e.target ?? ""; s.ghost = ""; } });
@@ -664,7 +705,7 @@ function streakPeak(date) {
 function saveWorkout() {
   const a = get().active;
   get().sessions.push({ id: uid(), date: a.date, key: a.key, kind: "lift", title: a.title, full: a.full, soreness: a.soreness, areas: a.areas, startedAt: a.startedAt, endedAt: Date.now(), notes: $("#fNotes")?.value || "",
-    ex: a.ex.map((e) => ({ id: e.id, name: e.name, group: e.group, muscles: e.muscles, log: e.log !== false, reps: e.reps, sets: e.sets.map((s) => ({ w: +s.w || 0, r: +s.r || 0, done: !!s.done, ...(s.rpe ? { rpe: s.rpe } : {}) })) })) });
+    ex: a.ex.map((e) => ({ id: e.id, name: e.name, group: e.group, muscles: e.muscles, log: e.log !== false, reps: e.reps, sets: e.sets.map((s) => ({ w: +s.w || 0, r: +s.r || 0, done: !!s.done, ...(s.rpe ? { rpe: s.rpe } : {}), ...(s.pred != null ? { pred: s.pred } : {}), ...(s.at ? { at: s.at } : {}) })) })) });
   get().active = null; save(); stopRest(); closeSheet(); toast("Workout saved"); location.hash = "today";
 }
 
@@ -839,7 +880,9 @@ const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", min
 // one sentence that ties the four together, in Atlas's voice
 function healthRead(S) {
   const { rec, strain: st } = S; if (!rec) return "Connect your Watch and the rings fill in on their own.";
-  return st.where === "under" ? `Aim for strain ${st.target[0]} to ${st.target[1]} today. You're at ${st.pct}.` : st.where === "in" ? `Strain ${st.pct} is right in range. Good place to stop.` : `Strain ${st.pct} is past today's range. Ease off.`;
+  const today = iso(), lifted = L.lifts().some((s) => s.date === today), planned = !!L.dayPlan(today).lift;
+  if (st.where === "under") return lifted || !planned ? (st.target[0] - st.pct <= 12 ? "A little under today's range, so an easy walk is plenty." : "Under today's range, so you've got room for more if you feel like it.") : "Today's workout is what fills the rest of your range.";
+  return st.where === "in" ? "Right in today's range, so this is a good place to stop." : "Past today's range, so keep the rest of the day easy.";
 }
 // "+4" / "−6" against yesterday, so you can see which way it's going
 function vsYesterday(kind, now, date) {
@@ -899,7 +942,7 @@ VIEWS.score = () => {
     const r = S.rec;
     x += head("Recovery", r?.score ?? null, recCol(r), r ? esc(r.d) : "Check in or connect your Watch to get a score");
     x += tabsRow;
-    if (r) x += `<div class="sec">What's behind it</div><div class="sparts">${r.parts.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round(p.s)}%;background:${COL[toneOf(p.s)]}"></i></span><b class="plate">${esc(p.v)}</b></div>`).join("")}</div>`;
+    if (r) x += `<div class="sec">What's behind it</div><p class="xs fog" style="margin:-4px 4px 10px">Built from ${r.signals} of 5 signals${r.confidence === "low" ? ". One signal can't carry a score on its own, so it's pulled toward neutral until there's more." : "."}</p><div class="sparts">${r.parts.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round(p.s ?? 0)}%;background:${p.s == null ? "transparent" : COL[toneOf(p.s)]}"></i></span><b class="plate">${esc(p.v)}</b></div>`).join("")}</div>`;
     x += `<div class="stack"><button class="btn block" data-act="checkin-only">Update soreness</button></div>`;
     const tm = B.tomorrow(date), st = L.strengthToday(date);
     if (tm || st) x += `<div class="sec">What it predicts</div><dl class="meaning">${st ? `<div><dt>Today: ${st.pct > 0 ? "+" : ""}${Math.round(st.pct * 100)}% strength</dt><dd>${st.learned ? `Learned from your own ${st.n} lift days.` : `A starting guess until 6 lift days with Watch data (you have ${st.n}).`} Predicted reps in your workout use it.</dd></div>` : ""}${tm ? `<div><dt>Tomorrow: ${tm.usual.score}${tm.best.score > tm.usual.score ? ` or ${tm.best.score}` : ""}</dt><dd>${tm.best.score > tm.usual.score ? `${tm.usual.score} on your usual ${B.hm(tm.usualMin)} of sleep, ${tm.best.score} if you get ${B.hm(tm.targetMin)}.` : `Sleeping like you have been keeps you at ${tm.usual.score}.`}</dd></div>` : ""}</dl>`;
@@ -1199,7 +1242,9 @@ function atlasStatus() {
 }
 // What the scores say over time, as cards that lead with one number. Only ones with something real to say show up.
 function scoreInsights(date = iso()) {
-  const out = [], add = (d) => { const x = []; for (let i = 0; i < d; i++) x.push(addDays(date, -i)); return x; };
+  const out = [], ps = L.predictionStats(date);
+  if (ps.ready) out.push({ tone: ps.recent >= ps.earlier ? "good" : "watch", stat: `${ps.within1}`, unit: "%", t: "Rep predictions", d: `Within one rep on ${ps.within1}% of ${ps.n} sets${ps.recent > ps.earlier ? `, up from ${ps.earlier}% to ${ps.recent}% as it learns your lifts` : ""}. It corrects itself for each lift as you log.` });
+  const add = (d) => { const x = []; for (let i = 0; i < d; i++) x.push(addDays(date, -i)); return x; };
   const avgOf = (a) => (a.length ? a.reduce((t, v) => t + v, 0) / a.length : null);
   const ss = (d) => B.sleepScore(d)?.score, H = (d) => B.healthOn(d) || {};
   const w1 = add(7).map(ss).filter((v) => v != null), w2 = add(14).slice(7).map(ss).filter((v) => v != null);
@@ -1830,7 +1875,7 @@ Sync.setWidgetSource(() => {
   return { at: Date.now(), date, ready: r ? { date, score: r.score, key: BAND[r.key], t: r.t } : null, week: L.weekCount(date), planned: L.plannedLiftsPerWeek(), streak: L.streak(date),
     lastLift: ls.length ? ls[ls.length - 1].date : null, days, ex, heat, strength, sets: rc.sets, prs: rc.prs.length, atlas: atlasLine(r), sleepTarget: P.rules.sleepTarget || 8, sleep: h.sleep || null, hrv: h.hrv || null,
     scores: (() => { try { const S = scoresNow(date); return { sleep: S.sleep?.score ?? null, sleepParts: S.sleep?.parts?.map((p) => `${p.k} ${Math.round(p.v)}/${p.max} (${p.d})`) || [], stages: S.sleep?.sl ? { deep: S.sleep.sl.deep, rem: S.sleep.sl.rem, core: S.sleep.sl.core, awake: S.sleep.sl.awake, wakeups: S.sleep.sl.wakeups } : null, recovery: S.rec?.score ?? null, strain: S.strain.pct, strainTarget: S.strain.target, energyNow: S.energy.now, energyAtBed: S.energy.atBed }; } catch { return null; } })(),
-    forecast: (() => { const st = L.strengthToday(date), tm = B.tomorrow(date); return { strengthPct: st ? Math.round(st.pct * 100) : null, learnedFrom: st?.n || 0, tomorrowUsual: tm?.usual.score ?? null, tomorrowWithTargetSleep: tm?.best.score ?? null, usualSleepMin: tm ? Math.round(tm.usualMin) : null }; })() };
+    forecast: (() => { const st = L.strengthToday(date), tm = B.tomorrow(date), ps = L.predictionStats(date); return { predictions: ps.ready ? { within1: ps.within1, sets: ps.n, recent: ps.recent, earlier: ps.earlier } : null, recovery: (() => { const r = B.readiness(date); return r ? { score: r.score, signals: r.signals, confidence: r.confidence } : null; })(), strengthPct: st ? Math.round(st.pct * 100) : null, learnedFrom: st?.n || 0, tomorrowUsual: tm?.usual.score ?? null, tomorrowWithTargetSleep: tm?.best.score ?? null, usualSleepMin: tm ? Math.round(tm.usualMin) : null }; })() };
 });
 
 // keep the push subscription fresh (Apple can rotate it)
