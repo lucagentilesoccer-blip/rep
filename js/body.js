@@ -42,7 +42,7 @@ export function readiness(date = iso(), sim = null) {
   const P = plan(), h = (sim ? sim.h : healthOn(date)) || {}, parts = [];
   // with a full night from the Watch, the sleep score (duration, bedtime, wake-ups) stands in for plain hours
   const ss = sim ? null : sleepScore(date);
-  if (h.sleep != null) parts.push({ k: "Sleep", w: 0.35, s: ss && !ss.est ? ss.score : clamp((h.sleep / 60 / P.rules.sleepTarget) * 100, 0, 100), v: hm(h.sleep), d: ss && !ss.est ? `Sleep score ${ss.score}` : h.sleep / 60 >= P.rules.sleepTarget ? "On target" : `${(P.rules.sleepTarget - h.sleep / 60).toFixed(1)} h short` });
+  if (h.sleep != null) parts.push({ k: "Sleep", w: 0.35, s: ss && !ss.est ? ss.score : clamp((h.sleep / 60 / P.rules.sleepTarget) * 100, 0, 100), v: hm(h.sleep), d: ss && !ss.est ? `Sleep score ${ss.score}` : h.sleep / 60 >= P.rules.sleepTarget ? "On target" : shortBy(P.rules.sleepTarget - h.sleep / 60) });
   const bh = baseline("hrv", date);
   // Apple Watch HRV is spot readings and noisy night to night, so the score uses a 3-day average against your
   // 3-week normal (the trend is what research finds useful), and gives it a bit less weight than sleep.
@@ -281,3 +281,6 @@ export function muscleSets(days = 7, now = Date.now()) {
   }
   return out;
 }
+
+// "45 min short" under an hour, "1h 20 short" above, matching how sleep itself is written (7h 45).
+export function shortBy(h) { const m = Math.round(h * 60); return m < 60 ? `${m} min short` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")} short`; }

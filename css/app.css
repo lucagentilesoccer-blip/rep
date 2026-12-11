@@ -1239,3 +1239,20 @@ details.alt summary::-webkit-details-marker { display: none; }
 .seg.sl button[aria-pressed="true"] { background: transparent; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .seg.sl::before { transition: none; } }
 @media (max-width: 370px) { .liftcard { padding: 20px 14px 14px; } .liftcard .lifts li { padding: 12px; gap: 10px; } }
+
+/* ── polish pass (Dec 2026) ─────────────────────────── */
+/* Content fades out before it reaches the glass controls at the bottom (tab bar, log dock, Atlas composer),
+   so text never collides with a control. Sits above content, below every control and sheet. */
+body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sab) + 112px); z-index: 28; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(11, 16, 32, 0), rgba(11, 16, 32, .72) 50%, rgba(11, 16, 32, .9)); }
+body[data-view=coach]::after { height: calc(var(--sab) + 188px); }
+body.boot::after { opacity: 0; }
+/* Score pages: values like "55 bpm" stay on one line. */
+.sparts > div { grid-template-columns: minmax(0, 1fr) 72px auto; }
+.sparts > div > b { white-space: nowrap; text-align: right; }
+/* Settings: list inputs get the room their values need. */
+.fld .unit { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.fld .unit input[type=text] { width: 148px !important; max-width: 46vw; text-overflow: ellipsis; }
+.fld.list-in .lbl { flex: 0 1 auto; }
+.fld.list-in .unit { flex: 1 1 0; justify-content: flex-end; }
+.fld.list-in .unit input[type=text] { width: 100% !important; max-width: none; }

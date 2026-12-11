@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.4.2";
+const VERSION = "8.5.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -228,7 +228,7 @@ function hrvVs(h, date) {
 }
 function sleepVs(h) {
   if (!h.sleep) return "sleep"; const t = plan().rules.sleepTarget || 8, d = h.sleep / 60 - t;
-  return d >= -0.25 ? `<span class="tx-fresh">sleep</span>` : `<span class="${d < -1 ? "tx-drained" : "tx-steady"}">${(-d).toFixed(1)}h short</span>`;
+  return d >= -0.25 ? `<span class="tx-fresh">sleep</span>` : `<span class="${d < -1 ? "tx-drained" : "tx-steady"}">${B.shortBy(-d)}</span>`;
 }
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
@@ -813,7 +813,7 @@ function healthRead(S) {
 // "+4" / "−6" against yesterday, so you can see which way it's going
 function vsYesterday(kind, now, date) {
   if (now == null) return ""; const y = addDays(date, -1), was = kind === "sleep" ? B.sleepScore(y)?.score : B.readiness(y)?.score;
-  if (was == null) return ""; const d = Math.round(now - was); if (Math.abs(d) < 2) return `<i class="rdelta" title="Same as yesterday">= yday</i>`;
+  if (was == null) return ""; const d = Math.round(now - was); if (Math.abs(d) < 2) return `<i class="rdelta" title="Same as yesterday">No change</i>`;
   return `<i class="rdelta ${d > 0 ? "up" : "down"}" title="${d > 0 ? "Up" : "Down"} ${Math.abs(d)} from yesterday" aria-label="${d > 0 ? "up" : "down"} ${Math.abs(d)} from yesterday"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="${d > 0 ? "M5 2v6M2 5l3-3 3 3" : "M5 8V2M2 5l3 3 3-3"}"/></svg>${Math.abs(d)}</i>`;
 }
 function ringsHero(date = iso()) {
@@ -1345,8 +1345,8 @@ VIEWS.settings = () => {
       <div class="fld">${ico("cycle", "t-gold")}<span class="grow">Cycle started</span><input type="date" value="${s.cycleStart}" data-act="cycle-date" aria-label="Week 1 of this cycle started"></div>
       ${act("cycle-now", "cycle", "t-gold", "Start a new cycle this week")}
       <div class="fld">${ico("bar", "t-gold")}<span class="grow">Bar weight</span><span class="unit"><input type="number" inputmode="decimal" value="${s.bar}" data-act="bar" aria-label="Bar weight in pounds"><span class="fog sm">lb</span></span></div>
-      <div class="fld">${ico("plates", "t-gold")}<span class="grow">Dumbbells you own</span><span class="unit"><input type="text" value="${esc((s.dumbbells || []).join(", "))}" data-act="dbs-own" aria-label="Dumbbells you own, in pounds" style="width:136px;text-align:right"><span class="fog sm">lb</span></span></div>
-      <div class="fld">${ico("plates", "t-gold")}<span class="grow">Plates you own</span><span class="unit"><input type="text" value="${esc(plateList())}" data-act="plates-own" aria-label="Plates you own, in pounds" style="width:136px;text-align:right"><span class="fog sm">lb</span></span></div></div>
+      <div class="fld list-in">${ico("plates", "t-gold")}<span class="grow lbl">Dumbbells you own</span><span class="unit"><input type="text" value="${esc((s.dumbbells || []).join(", "))}" data-act="dbs-own" aria-label="Dumbbells you own, in pounds" style="text-align:right"><span class="fog sm">lb</span></span></div>
+      <div class="fld list-in">${ico("plates", "t-gold")}<span class="grow lbl">Plates you own</span><span class="unit"><input type="text" value="${esc(plateList())}" data-act="plates-own" aria-label="Plates you own, in pounds" style="text-align:right"><span class="fog sm">lb</span></span></div></div>
 
     <p class="foot">For plates, list each size you own. If you only have a few of one, add how many pairs, like 45×2, 25×1, 10×2. Rep then only suggests weights you can actually load.</p>
 
