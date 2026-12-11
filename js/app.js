@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.5.1";
+const VERSION = "8.6.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1021,8 +1021,9 @@ VIEWS.progress = () => {
   if (!exs.length) x += `<p class="empty">Log a lift with weights and your estimated max shows up here.</p>`;
   else {
     const hist = L.exerciseHistory(pickEx).slice(-16), last = hist[hist.length - 1], first = hist[0];
-    x += `<div class="hscroll" style="margin:0 -18px;padding:0 18px 2px">${exs.map((e) => `<button class="chip" data-act="pick-ex" data-v="${esc(e.id)}" aria-pressed="${e.id === pickEx}">${esc(e.name)}</button>`).join("")}</div>
-      <div class="row" style="margin-top:16px;align-items:flex-end"><div class="grow"><div class="xs fog">Estimated one-rep max</div><div class="plate" style="font-size:44px;line-height:1.05"><span data-count="${last.e1rm}">${last.e1rm}</span><span class="fog" style="font-size:18px"> lb</span></div></div>${hist.length > 1 ? `<span class="chip" style="min-height:34px;display:inline-flex;align-items:center;${last.e1rm >= first.e1rm ? "color:var(--fresh)" : ""}">${last.e1rm >= first.e1rm ? "+" : ""}${last.e1rm - first.e1rm} lb</span>` : ""}</div>
+    const pickName = exs.find((e) => e.id === pickEx)?.name || "";
+    x += `<div class="hscroll" style="margin:0 -18px;padding:0 18px 2px">${exs.map((e) => `<button class="chip" data-act="pick-ex" data-v="${esc(e.id)}" title="${esc(e.name)}" aria-pressed="${e.id === pickEx}">${esc(e.name)}</button>`).join("")}</div>
+      <div class="row" style="margin-top:16px;align-items:flex-end"><div class="grow"><div class="xs fog">${pickName.length > 26 ? `${esc(pickName)}, estimated one-rep max` : "Estimated one-rep max"}</div><div class="plate" style="font-size:44px;line-height:1.05"><span data-count="${last.e1rm}">${last.e1rm}</span><span class="fog" style="font-size:18px"> lb</span></div></div>${hist.length > 1 ? `<span class="chip" style="min-height:34px;display:inline-flex;align-items:center;${last.e1rm >= first.e1rm ? "color:var(--fresh)" : ""}">${last.e1rm >= first.e1rm ? "+" : ""}${last.e1rm - first.e1rm} lb</span>` : ""}</div>
       <div class="fig" id="figEx"></div>
       <table class="mini" style="margin-top:8px">${hist.slice(-5).reverse().map((q) => `<tr><td>${esc(fmt(q.date, { month: "short", day: "numeric" }))}</td><td class="fog">${q.sets.map((s) => `${s.w}×${s.r}`).join(", ")}</td><td>${q.e1rm}</td></tr>`).join("")}</table>`;
   }
