@@ -1,5 +1,5 @@
 // Training logic: cycle phase, auto-adjusted workouts, history, coach insights.
-import { get, plan, iso, parse, daysBetween, mondayOf } from "./store.js";
+import { get, plan, iso, parse, daysBetween, mondayOf, revision } from "./store.js";
 import { readiness, loadable, nextLoadable, healthOn, acwr, hm } from "./body.js";
 import { EXERCISES } from "./exercises.js";
 
@@ -35,7 +35,14 @@ export function dayPlan(date = iso()) {
 }
 
 // ── history helpers ──────────────────────────────────
-export const lifts = () => get().sessions.filter((s) => s.kind === "lift").sort((a, b) => (a.date < b.date ? -1 : 1));
+// Sorted lift sessions. Many screens ask for this several times per render, so it's rebuilt only when the data changes.
+let liftsMemo = { src: null, n: -1, rev: -1, out: [] };
+export const lifts = () => {
+  const src = get().sessions, r = revision();
+  if (liftsMemo.src !== src || liftsMemo.n !== src.length || liftsMemo.rev !== r)
+    liftsMemo = { src, n: src.length, rev: r, out: src.filter((s) => s.kind === "lift").sort((a, b) => (a.date < b.date ? -1 : 1)) };
+  return liftsMemo.out.slice();
+};
 export function lastLiftBefore(date) { const l = lifts().filter((s) => s.date < date); return l.length ? l[l.length - 1].date : null; }
 export function lastGroupBefore(group, date) {
   const l = lifts().filter((s) => s.date < date && s.ex.some((e) => e.group === group && e.sets.some((x) => x.done)));

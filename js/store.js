@@ -45,7 +45,11 @@ function load() {
 
 const saveHooks = new Set();
 export const onSave = (fn) => saveHooks.add(fn);
+// Bumped on every save so derived lists (like logic.js lifts()) know when to rebuild.
+let rev = 0;
+export const revision = () => rev;
 export function save(fromSync = false) {
+  rev++;
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("save failed", e); }
   saveHooks.forEach((f) => { try { f(fromSync); } catch {} });
 }

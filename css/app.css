@@ -1289,3 +1289,26 @@ button:disabled:active, .btn:disabled:active { transform: none; }
 /* Apple's scroll edge effect: content softly blurs as well as fades where it meets the bottom controls */
 body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }
+/* ── screen pass (Dec 2026): tap targets of 44px and a 12px text floor ── */
+/* Text links in section headers keep their look but get a 44px tall hit area. */
+[data-act=body-all], [data-act=load-log]:not(.nrow), [data-act=weigh], [data-act=recap], [data-act=bd-new] { position: relative; }
+[data-act=body-all]::before, [data-act=load-log]:not(.nrow)::before, [data-act=weigh]::before, [data-act=recap]::before, [data-act=bd-new]::before { content: ""; position: absolute; inset: -12px -10px; }
+/* Segmented switches and round header buttons reach 44px. */
+.seg button { min-height: 44px; }
+.sec.big .orb.sm { width: 44px; height: 44px; }
+/* Plan editor: small icon buttons keep their size, but the touchable area grows to 44px. */
+.mini-btn, [data-act=bd-sets], [data-act=bd-rest], .switch { position: relative; }
+.mini-btn::before, [data-act=bd-sets]::before, [data-act=bd-rest]::before { content: ""; position: absolute; inset: -4px; }
+.switch::before { content: ""; position: absolute; inset: -6px -2px; }
+[data-act=ex-info] { min-height: 44px; }
+/* Nothing readable under 12px. */
+.hbars small, .hbars em { font-size: 12px; }
+.eaxis, .htimes { font-size: 12px; }
+/* Today: length switch and Start sit under the headline, the lifts follow */
+.liftcard .meta + .seg { margin-top: 16px; }
+.liftcard .seg + .btn { margin-bottom: 4px; }
+.liftcard .lifts { margin-bottom: 6px; }
+.liftcard .link { margin-top: 6px; }
+.sctabs a { min-height: 44px; }
+.fld input[type=number] { min-height: 44px; }
+.count small { font-size: 12px; }

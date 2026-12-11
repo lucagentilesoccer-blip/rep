@@ -9,11 +9,13 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.7.0";
+const VERSION = "8.8.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fmt = (d, o = { weekday: "long", month: "short", day: "numeric" }) => parse(d).toLocaleDateString(undefined, o);
+// Date labels. Building a formatter is slow on iPhone, so each set of options gets one, reused.
+const FMTS = new Map();
+const fmt = (d, o = { weekday: "long", month: "short", day: "numeric" }) => { const k = JSON.stringify(o); let f = FMTS.get(k); if (!f) FMTS.set(k, (f = new Intl.DateTimeFormat(undefined, o))); return f.format(parse(d)); };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, "0")}`;
 const BAND = { ready: "fresh", steady: "steady", low: "drained" };
 const toneOf = (p) => BAND[B.recTone(p)];
@@ -124,8 +126,9 @@ function liftRowHTML(e, k) {
   const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0;
   return `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${repsTxt(e)}</span></li>`;
 }
-function liftBodyHTML(w, phase) {
-  return `<p class="meta">${w.ex.length} lifts, about ${liftMins(w)} min.${phase ? ` ${esc(phase)}.` : ""}</p><ul class="lifts">${w.ex.map(liftRowHTML).join("")}</ul><div class="notes">${w.notes.map(noteHTML).join("")}</div>`;
+// `mid` (the length switch and Start) sits right under the headline, so the day's main action is above the fold; the lifts follow as reference.
+function liftBodyHTML(w, phase, mid = "") {
+  return `<p class="meta">${w.ex.length} lifts, about ${liftMins(w)} min.${phase ? ` ${esc(phase)}.` : ""}</p>${mid}<ul class="lifts">${w.ex.map(liftRowHTML).join("")}</ul><div class="notes">${w.notes.map(noteHTML).join("")}</div>`;
 }
 // Full session / Short on time: change the list in place. Dropped lifts fold away, new ones open up, the rest stay put.
 function setLen(full) {
@@ -161,9 +164,9 @@ function nodeHTML(n, date, ctx) {
   if (n.kind === "lift") {
     if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
-    return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase)}
+    return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase, `
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
-      <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>
+      <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>`)}
       <button class="link" data-act="other-workouts">Do a different workout</button></div>`;
   }
   if (n.kind === "session") { const S = P.sessions[n.key]; return head(S.title, esc(S.sub || "")) + (isToday ? `<button class="btn block" data-act="open-routine" data-key="${n.key}" style="margin-top:12px">Open ${esc(S.title.toLowerCase())}</button>` : ""); }
@@ -1142,7 +1145,8 @@ function atlasNote(topic) {
   const n = (get().notes || []).filter((q) => q.topic === topic).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
   return n && Date.now() - new Date(n.at).getTime() < 36 * 3600e3 ? n : null;
 }
-const atlasStrip = (topic) => { const n = atlasNote(topic); return n ? `<a class="coachline small" href="#coach"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b><br>${esc(n.body)}</p></a>` : ""; };
+// Atlas on Health and Progress: one sentence, like Today's pill, so the rings and numbers lead. The full note is on the Atlas tab.
+const atlasStrip = (topic) => { const n = atlasNote(topic); if (!n) return ""; const [lead, rest] = leadSplit(n.body); return `<a class="coachline small" href="#coach" aria-label="Atlas: ${esc(lead)}${rest ? ". Full note on the Atlas tab" : ""}"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b> ${esc(lead)}</p>${rest ? `<span class="chev" aria-hidden="true">${I.chev}</span>` : ""}</a>`; };
 // Atlas replies: the short answer reads like a text; anything with "## " sections becomes cards.
 // Inside a card, "- Label: value" lines become stat rows, and weights, reps and times are set in plate numbers.
 const numHi = (h) => h.replace(/(\d+(?:\.\d+)?\s?[×x]\s?\d+(?:,\s?\d+)*)|(\d+(?:\.\d+)?)\s?(lb|reps?|ms|bpm|min|h)\b/g, (m) => `<span class="pn">${m}</span>`);
