@@ -1271,3 +1271,21 @@ button:disabled:active, .btn:disabled:active { transform: none; }
 /* Long exercise names don't run off the chip strip. */
 .hscroll .chip[data-act=pick-ex] { max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fld.list-in .unit input[type=text] { text-align: left !important; }
+/* Atlas's plan for this exercise: a small label, then the goal and the why */
+.cue { align-items: flex-start; }
+.cue .breath { margin-top: 2px; }
+.cue > span:last-child { -webkit-line-clamp: 4; }
+.cue .cue-k { display: block; font-size: 12.5px; font-weight: 650; color: var(--chalk); opacity: .8; margin-bottom: 1px; }
+.cue b:not(.cue-k) { color: var(--chalk); font-weight: 650; }
+/* Streak: one quiet line on Today, a peak on the finish sheet */
+.streak { margin: 2px 4px 14px; font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+.streak .plate { font-size: 17px; color: var(--steady); }
+.streak .sw { font-weight: 650; }
+.streak.done .plate { color: var(--fresh); }
+.speak { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px 16px; border-radius: 22px; background: rgba(242, 181, 68, .1); }
+.speak > .plate { font-size: 40px; line-height: 1; color: var(--steady); animation: speakin .5s var(--spring) both .15s; }
+@keyframes speakin { from { transform: scale(.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .speak > .plate { animation: none; } }
+/* Apple's scroll edge effect: content softly blurs as well as fades where it meets the bottom controls */
+body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }

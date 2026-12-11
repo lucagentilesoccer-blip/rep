@@ -143,7 +143,7 @@ export function buildWorkout(key, { date = iso(), level = 0, areas = [], full = 
   if (legsStale && S.ex.some((e) => e.group === "legs")) notes.push({ tone: "watch", t: "Legs haven't trained in a week", d: "One fewer set on leg lifts to keep soreness down." });
   const sore = level > R.soreGreen && level <= R.soreYellow;
   const drained = isLift && ready != null && ready < 50 && !sore;
-  if (drained) notes.push({ tone: "warn", t: `Readiness ${ready}`, d: "Your body's behind on recovery. Half sets, 3-4 reps in reserve, no PR attempts." });
+  if (drained) notes.push({ tone: "warn", t: `Recovery ${ready}`, d: "Your body's behind on recovery. Half sets, 3-4 reps in reserve, no PR attempts." });
   if (sore) notes.push({ tone: "watch", t: `Soreness ${level}/10`, d: areas.length ? `Half sets on ${areas.join(" + ")}, 3-4 reps in reserve.` : "Half sets everywhere, 3-4 reps in reserve." });
 
   const ex = S.ex.filter((e) => full || !e.full).map((e0) => {
@@ -219,8 +219,10 @@ export function soreVerdict(level) {
 // ── stats ────────────────────────────────────────────
 export function weekCount(date = iso()) { const m = iso(mondayOf(parse(date))); return lifts().filter((s) => s.date >= m && s.date <= date).length; }
 export function plannedLiftsPerWeek() { const w = plan().week; return Object.values(w).filter((d) => d.lift && d.lift !== "weekend").length; }
+// A week counts toward the streak once it has this many lifts.
+export const STREAK_NEED = 2;
 export function streak(date = iso()) {
-  const need = 2; let n = 0; let m = mondayOf(parse(date));
+  const need = STREAK_NEED; let n = 0; let m = mondayOf(parse(date));
   const inWeek = (mon) => { const a = iso(mon); const e = new Date(mon); e.setDate(e.getDate() + 6); const b = iso(e); return lifts().filter((s) => s.date >= a && s.date <= b).length; };
   if (inWeek(m) >= need) n++;
   for (;;) { m = new Date(m); m.setDate(m.getDate() - 7); if (inWeek(m) >= need) n++; else break; if (n > 200) break; }
@@ -287,7 +289,7 @@ export function insights(date = iso()) {
   if (sl.length >= 3) { const a = sl.reduce((x, y) => x + y, 0) / sl.length; if (a < P2.rules.sleepTarget - 0.5) out.push({ tone: "watch", t: `Sleep averaging ${a.toFixed(1)} h`, d: `Target is ${P2.rules.sleepTarget}. Sleep is when the muscle actually gets built, and short sleep makes soreness worse. Lights out 30 min earlier.` }); else out.push({ tone: "good", t: `Sleep averaging ${a.toFixed(1)} h`, d: "Right where growth happens. Keep the bedtime." }); }
   const hv = days7.slice(0, 3).filter((h) => h.hrv).map((h) => h.hrv);
   const r0 = readiness(date);
-  if (r0 && r0.key === "low") out.push({ tone: "warn", t: `Readiness ${r0.score} today`, d: "Swap to the minimum session or recovery. One easy day now beats three sore ones." });
+  if (r0 && r0.key === "low") out.push({ tone: "warn", t: `Recovery ${r0.score} today`, d: "Swap to the minimum session or recovery. One easy day now beats three sore ones." });
   const ac = acwr(date);
   if (ac && ac.ratio > 1.5) out.push({ tone: "warn", t: "Load spike", d: `This week's load is ${ac.ratio.toFixed(1)}× your 4-week average. Spikes like this are when soft-tissue injuries happen. Trim sets until it settles.` });
   else if (ac && ac.ratio < 0.7 && ac.chronic > 600) out.push({ tone: "info", t: "Light week", d: "Load is well below your normal. Good for a deload, but don't let it become a long break." });

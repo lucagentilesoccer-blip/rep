@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.6.0";
+const VERSION = "8.7.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -196,7 +196,7 @@ VIEWS.today = () => {
   if (day.weekend && day.games == null) { const g = eventsOn(date).filter((e) => e.kind === "game").length; if (g) { s.games[L.weekendKey(date)] = Math.min(2, g); save(); return VIEWS.today(); } }
   const r = B.readiness(date), h = B.healthOn(date) || {}, ck = get().checkins.filter((c) => c.date === date).pop();
   digest(date, day);
-  let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>${weekStrip(date)}`;
+  let x = `<header class="top slim"><div class="date">${esc(fmt(date, { weekday: "long", month: "long", day: "numeric" }))}</div><a class="orb glass" href="#settings" aria-label="Settings">${I.gear}</a></header>${weekStrip(date)}${date === iso() ? streakLine(date) : ""}`;
   if (!standalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !s.installSeen) x += `<a class="glass installcue" href="#install">${I.share}<span class="grow"><span class="t">Put Rep on your Home Screen</span><br><span class="s">Full screen, works offline, and gets reminders</span></span><span class="chev">${I.chev}</span></a>`;
   const act = get().active;
   if (act) x += `<button class="glass r" data-act="resume" style="margin-bottom:14px;border-radius:24px"><span class="pip lift"></span><span class="grow"><span class="t">${esc(act.title)} is in progress</span><br><span class="s">${act.ex.reduce((a, e) => a + e.sets.filter((q) => q.done).length, 0)} sets done. Tap to pick up where you left off.</span></span><span class="chev">${I.chev}</span></button>`;
@@ -218,7 +218,7 @@ function forecastHTML(date, w) {
   const main = w?.ex.find((e) => e.target && e.log !== false), pr = main ? L.predictReps(main, main.target, 0, date) : null;
   return `<button class="fcast" data-act="ready-detail">
     ${st ? `<div><span class="fk">Today</span><b class="plate ${pct > 0 ? "tx-fresh" : pct < -2 ? "tx-steady" : ""}">${pct > 0 ? "+" : ""}${pct}%</b><span class="fs">strength vs your usual${pr != null ? `. ${esc(main.name)}: about ${pr} reps at ${main.target}` : ""}</span></div>` : ""}
-    ${tm ? `<div><span class="fk">Tomorrow</span><b class="plate">${tm.usual.score}${tm.best.score > tm.usual.score ? `<i>→</i>${tm.best.score}` : ""}</b><span class="fs">${tm.best.score > tm.usual.score ? `with your usual ${hm2(tm.usualMin)} of sleep, or ${tm.best.score} if you get ${hm2(tm.targetMin)}` : `readiness if you sleep like usual`}</span></div>` : ""}
+    ${tm ? `<div><span class="fk">Tomorrow</span><b class="plate">${tm.usual.score}${tm.best.score > tm.usual.score ? `<i>→</i>${tm.best.score}` : ""}</b><span class="fs">${tm.best.score > tm.usual.score ? `with your usual ${hm2(tm.usualMin)} of sleep, or ${tm.best.score} if you get ${hm2(tm.targetMin)}` : `recovery if you sleep like usual`}</span></div>` : ""}
   </button>`;
 }
 // HRV and sleep only mean something next to your own normal: "+9 vs normal" says more than "71"
@@ -240,6 +240,15 @@ function otherWorkouts() {
 // the headline is set word by word so the launch can stamp each word up from below
 const mastHTML = (t) => `<h2 class="mast">${esc(t).split(" ").map((w, k) => `<span class="w" style="--k:${k}"><span>${w}</span></span>`).join(" ")}</h2>`;
 // Monday to Sunday, like plates on a rack: a bar under lift days, a dot under routines, today stamped in chalk
+// The streak as an open loop with a clear finish: how long it is, and exactly what keeps it going this week.
+function streakLine(date) {
+  const st = L.streak(date), wc = L.weekCount(date), left = Math.max(0, L.STREAK_NEED - wc);
+  const more = left === 1 ? "One more lift" : `${left} lifts`;
+  const t = !st ? (left ? `${more} this week starts a streak.` : "")
+    : left ? `${more} this week keeps it going.` : "This week counts.";
+  if (!st && !t) return "";
+  return `<p class="streak${left ? "" : " done"}">${st ? `<b class="plate">${st}</b><span class="sw">-week streak.</span> ` : ""}<span class="fog">${t}</span></p>`;
+}
 function weekStrip(date) {
   const mon = mondayOf(parse(date)), P = plan(), lifted = new Set(L.lifts().map((q) => q.date));
   return `<nav class="week" aria-label="This week">${Array.from({ length: 7 }, (_, k) => {
@@ -280,7 +289,7 @@ const noteHTML = (n) => `<div class="note ${n.tone}"><div><b>${esc(n.t)}</b><p>$
 
 function readyDetail() {
   const r = B.readiness(); if (!r) return;
-  sheet(`<div class="xs fog" style="text-align:center">Readiness today</div><div class="big plate" style="color:${COL[BAND[r.key]]}" data-count="${r.score}">${r.score}</div><h2 style="text-align:center;font-size:26px;margin-top:8px">${esc(r.t)}</h2><p class="fog" style="text-align:center;margin-top:4px">${esc(r.d)}</p>
+  sheet(`<div class="xs fog" style="text-align:center">Recovery today</div><div class="big plate" style="color:${COL[BAND[r.key]]}" data-count="${r.score}">${r.score}</div><h2 style="text-align:center;font-size:26px;margin-top:8px">${esc(r.t)}</h2><p class="fog" style="text-align:center;margin-top:4px">${esc(r.d)}</p>
     <div class="sec">What's behind it</div><div class="list">${r.parts.map((p) => `<div class="mrow"><span><b style="font-weight:600">${esc(p.k)}</b><br><span class="xs fog">${esc(p.d)}</span></span><span class="meter"><i style="width:${p.s}%;background:${COL[toneOf(p.s)]}"></i></span><span class="num sm" style="text-align:right">${esc(p.v)}</span></div>`).join("")}</div>
     ${(() => { const st = L.strengthToday(), tm = B.tomorrow(); if (!st && !tm) return ""; const pct = st ? Math.round(st.pct * 100) : 0;
       return `<div class="sec">What it predicts</div><dl class="meaning">
@@ -322,7 +331,7 @@ function previewReady() {
 function ciDyn() {
   const S = ci.key ? plan().sessions[ci.key] : null, v = L.soreVerdict(ci.level), r = previewReady();
   const low = v.tone === "warn" || r?.key === "low", mid = !low && (v.tone === "watch" || r?.key === "steady");
-  const head = `<div style="margin-top:16px">${r ? noteHTML({ tone: BAND[r.key], t: `Readiness ${r.score}: ${r.t}`, d: low ? "A short session or recovery will serve you better today." : v.d }) : noteHTML(v)}</div>`;
+  const head = `<div style="margin-top:16px">${r ? noteHTML({ tone: BAND[r.key], t: `Recovery ${r.score}: ${r.t}`, d: low ? "A short session or recovery will serve you better today." : v.d }) : noteHTML(v)}</div>`;
   if (!S) return `${head}<div class="stack"><button class="btn chalk block" data-act="ci-save">Save check-in</button></div>`;
   return `${head}<div class="stack">${low
     ? `<button class="btn chalk block" data-act="ci-go" data-v="recovery">Do recovery instead</button><button class="btn block" data-act="ci-go" data-v="minimum">20 min minimum session</button><button class="btn ghost block" data-act="ci-go" data-v="${ci.key}">Train anyway, auto-adjusted</button>`
@@ -419,6 +428,15 @@ function exHTML(e, i) {
     ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}
     <div class="toks" role="group" aria-label="Sets">${tokens}</div></section>`;
 }
+// When you last did it, in words: "Monday" this week, "Last week, Thu", or a date further back.
+function whenLabel(d) {
+  if (!d) return "Last time";
+  const today = get().active?.date || iso(), wk = (x) => iso(mondayOf(parse(x)));
+  if (wk(d) === wk(today)) return fmt(d, { weekday: "long" });
+  const prevMon = new Date(mondayOf(parse(today))); prevMon.setDate(prevMon.getDate() - 7);
+  if (wk(d) === iso(prevMon)) return `Last week, ${fmt(d, { weekday: "short" })}`;
+  return fmt(d, { month: "short", day: "numeric" });
+}
 // Last time and today's prediction as two small number tiles, then one short line from Atlas. Never a paragraph.
 function factsHTML(e, w, sp, cue) {
   const ps = e.prev?.sets || [], sameW = ps.length && ps.every((q) => +q.w === +ps[0].w);
@@ -427,14 +445,16 @@ function factsHTML(e, w, sp, cue) {
   const tag = pred == null ? "" : pred > hi + 1 ? `<em class="up">Past the range</em>` : lo && pred < lo ? `<em class="dn">Under the range</em>` : "";
   const line = (cue || (e.why ? (e.why.length <= 95 ? e.why : leadSplit(e.why)[0]) : "") || e.note || "").trim();
   if (!lastV && pred == null && !line) return "";
-  return `<div class="facts">${lastV ? `<div><span>Last time</span><b class="plate">${lastV}</b></div>` : ""}${pred != null && w ? `<div><span>Predicted today</span><b class="plate">${pred}<small> reps</small></b>${tag}</div>` : ""}</div>
-    ${line ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span>${esc(line)}</span></p>` : ""}`;
+  // Atlas's plan for this exercise this week: the weight and rep goal, then why (and Atlas's own cue when the Atlas worker has written one)
+  const goal = e.target && e.log !== false ? `${e.target} lb for ${repsTxt(e)} reps.` : "";
+  return `<div class="facts">${lastV ? `<div><span>${whenLabel(e.prev.date)}</span><b class="plate">${lastV}</b></div>` : ""}${pred != null && w ? `<div><span>Predicted today</span><b class="plate">${pred}<small> reps</small></b>${tag}</div>` : ""}</div>
+    ${line || goal ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span><b class="cue-k">Atlas, this week</b> ${goal ? `<b>${goal}</b> ` : ""}${esc(line)}</span></p>` : ""}`;
 }
 // "Predicted 9 reps at 135 today": from your recent bests on this lift, adjusted for this morning's readiness
 function predLine(e, w, pred) {
   const st = L.strengthToday(get().active?.date || iso()), lo = L.lowRep(e.reps), hi = L.topRep(e.reps);
   const tail = pred > hi + 1 ? " That's past the range, so this weight should go up soon." : lo && pred < lo ? " That's under the range, so it's fine to go lighter." : "";
-  return `Predicted <b>${pred} reps</b> at ${w}${st ? ` with readiness ${st.score}` : ""}.${tail}`;
+  return `Predicted <b>${pred} reps</b> at ${w}${st ? ` with recovery at ${st.score}` : ""}.${tail}`;
 }
 // the big log button: the next set in the group you're on, with what will be logged
 const logDock = document.createElement("div"); logDock.id = "logdock"; document.body.append(logDock);
@@ -627,9 +647,16 @@ function finishSheet() {
   const vol = done.reduce((t, s) => t + (+s.w || 0) * (+s.r || 0), 0);
   const prs = a.ex.filter((e) => e.sets.some((s) => s.pr)).map((e) => e.name);
   sheet(`<h2>Nice session.</h2><div class="tiles" style="margin-top:16px"><div class="tile"><div class="v plate" data-count="${done.length}">${done.length}</div><div class="k">sets</div></div><div class="tile"><div class="v plate">${mmss((Date.now() - a.startedAt) / 1000)}</div><div class="k">time</div></div><div class="tile"><div class="v plate">${vol >= 1000 ? (vol / 1000).toFixed(1) + "k" : vol}</div><div class="k">lb moved</div></div></div>
+    ${streakPeak(a.date)}
     ${prs.length ? `<div style="margin-top:10px">${noteHTML({ tone: "steady", t: `New best${prs.length > 1 ? "s" : ""}`, d: prs.join(", ") })}</div>` : ""}
     <div class="sec">How did it feel? Anything pinch?</div><textarea id="fNotes" rows="3" placeholder="Optional"></textarea>
     <div class="stack"><button class="btn chalk block" data-act="w-save" ${done.length ? "" : "disabled"}>Save workout</button><button class="btn ghost block" data-act="close">Keep going</button></div>`);
+}
+// The end of a workout is what you remember (peak-end). If this session is the one that locks in the week, say so.
+function streakPeak(date) {
+  if (L.weekCount(date) + 1 !== L.STREAK_NEED) return "";
+  const n = L.streak(date) + 1;
+  return `<div class="speak"><b class="plate" data-count="${n}">${n}</b><span><b>${n === 1 ? "Streak started" : "Streak extended"}</b><br><span class="fog">${n === 1 ? "This week counts. Two lifts next week makes it two." : `${n} weeks in a row with at least ${L.STREAK_NEED} lifts.`}</span></span></div>`;
 }
 function saveWorkout() {
   const a = get().active;
@@ -963,7 +990,7 @@ VIEWS.library = () => `<header class="top"><button class="orb glass" data-act="b
 function libRows() {
   const q = libQ.toLowerCase();
   const rows = Object.entries(EXERCISES).filter(([, e]) => (!q || e.name.toLowerCase().includes(q)) && (!libM || e.muscles.includes(libM))).sort((a, b) => a[1].name.localeCompare(b[1].name));
-  return rows.length ? rows.map(([id, e]) => { const h = L.exerciseHistory(id), best = h.length ? Math.max(...h.map((x) => x.e1rm)) : null; return `<button class="r" data-act="ex-info" data-v="${id}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.muscles.map((m) => B.MUSCLES[m]).join(", ")}</span></span>${best ? `<span class="count plate">${best}</span>` : ""}<span class="chev">${I.chev}</span></button>`; }).join("") : `<p class="empty">No exercises match. Try another word.</p>`;
+  return rows.length ? rows.map(([id, e]) => { const h = L.exerciseHistory(id), best = h.length ? Math.max(...h.map((x) => x.e1rm)) : null; return `<button class="r" data-act="ex-info" data-v="${id}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.muscles.map((m) => B.MUSCLES[m]).join(", ")}</span></span>${best ? `<span class="count plate" aria-label="Best estimated max ${best} pounds">${best}<small class="fog"> lb max</small></span>` : ""}<span class="chev">${I.chev}</span></button>`; }).join("") : `<p class="empty">No exercises match. Try another word.</p>`;
 }
 function exInfo(id) {
   const e = EXERCISES[id] || findPlanEx(id); if (!e) return;
@@ -1053,7 +1080,7 @@ after.progress = async () => {
 function recapCard(rc) {
   return `<div class="recap"><div class="xs fog">Week of ${esc(fmt(rc.mon, { month: "long", day: "numeric" }))}</div><div class="rbig plate">${rc.lifts} lift${rc.lifts === 1 ? "" : "s"}</div>
     <div class="grid"><div><b class="plate">${rc.sets}</b><span>sets</span></div><div><b class="plate">${rc.vol >= 1000 ? (rc.vol / 1000).toFixed(1) + "k" : rc.vol}</b><span>lb moved</span></div><div><b class="plate">${rc.prs.length}</b><span>PRs</span></div>
-    <div><b class="plate">${rc.sleep ? (rc.sleep / 60).toFixed(1) : "—"}</b><span>avg sleep, h</span></div><div><b class="plate">${rc.ready ? Math.round(rc.ready) : "—"}</b><span>avg readiness</span></div><div><b class="plate">${rc.practices + rc.games}</b><span>other sessions</span></div></div>
+    <div><b class="plate">${rc.sleep ? (rc.sleep / 60).toFixed(1) : "—"}</b><span>avg sleep, h</span></div><div><b class="plate">${rc.ready ? Math.round(rc.ready) : "—"}</b><span>avg recovery</span></div><div><b class="plate">${rc.practices + rc.games}</b><span>other sessions</span></div></div>
     ${rc.prs.length ? `<p class="sm" style="margin-top:16px">${rc.prs.map((p) => `${esc(p.name)} ${p.w}×${p.r}`).join(", ")}</p>` : ""}</div>`;
 }
 async function shareRecap() {
@@ -1066,7 +1093,7 @@ async function shareRecap() {
   const F = (w, s) => `${w} ${s}px Mona`;
   g.fillStyle = "#9aa3b5"; g.font = F(500, 38); g.fillText(`Week of ${fmt(rc.mon, { month: "long", day: "numeric" })}`, 130, 190);
   g.fillStyle = "#f5f3ee"; g.font = F(800, 170); g.fillText(`${rc.lifts} lifts`, 120, 380);
-  const stats = [[rc.sets, "sets"], [rc.vol >= 1000 ? (rc.vol / 1000).toFixed(1) + "k" : rc.vol, "lb moved"], [rc.prs.length, "PRs"], [rc.sleep ? (rc.sleep / 60).toFixed(1) : "—", "avg sleep"], [rc.ready ? Math.round(rc.ready) : "—", "readiness"], [rc.streak, "week streak"]];
+  const stats = [[rc.sets, "sets"], [rc.vol >= 1000 ? (rc.vol / 1000).toFixed(1) + "k" : rc.vol, "lb moved"], [rc.prs.length, "PRs"], [rc.sleep ? (rc.sleep / 60).toFixed(1) : "—", "avg sleep"], [rc.ready ? Math.round(rc.ready) : "—", "recovery"], [rc.streak, "week streak"]];
   stats.forEach(([v, k], i) => { const x = 130 + (i % 3) * 290, y = 590 + Math.floor(i / 3) * 220; g.fillStyle = "#f5f3ee"; g.font = F(800, 96); g.fillText(String(v), x, y); g.fillStyle = "#9aa3b5"; g.font = F(500, 32); g.fillText(k, x, y + 50); });
   g.fillStyle = "#f2b544"; g.font = F(650, 38); rc.prs.slice(0, 3).forEach((p, i) => g.fillText(`New best  ${p.name} ${p.w}×${p.r}`, 130, 1060 + i * 56));
   g.fillStyle = "#8a93a6"; g.font = F(650, 30); g.fillText("Rep", 130, 1240);
@@ -1241,9 +1268,17 @@ function quickAnswer(q) {
   if (/sore|tight|hurt|pain|pinch|ache/.test(t)) return "Quick answer: if it's a sharp or pinching pain, skip that exercise today and tell me which one. If it's normal soreness, check in on Today and I'll trim sets on the sore muscles. Hip or quad trouble: keep the PT work, drop anything that pinches.";
   if (/short|time|quick|busy|rushed/.test(t)) return "Quick answer: tap Short on time on Today. It keeps the main lifts and drops the extras, about 20 to 25 minutes. Something is always better than nothing.";
   if (/weight|how much|why.*(these|this)|heav/.test(t) && S?.kind === "lift") { const w = L.buildWorkout(day.lift, { date, ready: r?.score }); return "Quick answer: today's weights come from your last session.\n\n" + w.ex.filter((e) => e.target).slice(0, 4).map((e) => `- ${e.name}: ${e.target} lb. ${e.why || ""}`).join("\n"); }
-  if (/train|lift|today|ready|hard|push|rest/.test(t)) return r ? `Quick answer: readiness is ${r.score}, ${r.t.toLowerCase()}. ${r.score >= 70 ? "Train as planned and push the top of your rep ranges." : r.score >= 50 ? "Train, but leave an extra rep in the tank on every set." : "Go light today or do the recovery routine. Sleep is the fix."}` : "Quick answer: check in on Today first so I can see your sleep and soreness, then I'll tell you how hard to go.";
+  if (/train|lift|today|ready|hard|push|rest/.test(t)) return r ? `Quick answer: recovery is ${r.score}, ${r.t.toLowerCase()}. ${r.score >= 70 ? "Train as planned and push the top of your rep ranges." : r.score >= 50 ? "Train, but leave an extra rep in the tank on every set." : "Go light today or do the recovery routine. Sleep is the fix."}` : "Quick answer: check in on Today first so I can see your sleep and soreness, then I'll tell you how hard to go.";
   if (/sleep/.test(t)) return `Quick answer: aim for ${plan().rules.sleepTarget || 8.5} hours. Your readiness and your lifts follow your sleep more than anything else.`;
   return null;
+}
+// Errors say what failed and what to do next, never the raw technical message.
+function errHint(e) {
+  const m = String(e?.message || "");
+  if (!navigator.onLine || e instanceof TypeError || /fetch|network|load failed|offline|timed? ?out/i.test(m)) return "Check your connection and try again.";
+  if (/Server said (401|403)|sync key|invalid key/i.test(m)) return "Your sync key may be wrong. Check it in Settings.";
+  if (/Server said 5\d\d/.test(m)) return "The database is having trouble. Try again in a minute.";
+  return "Try again in a moment.";
 }
 async function atlasSendMsg(text) {
   text = (text || "").trim(); if (!text || atlas.sending) return;
@@ -1257,7 +1292,7 @@ async function atlasSendMsg(text) {
     const m = await Sync.atlasSend(text, { date: iso(), view, active: !!D.active, at: new Date().toString() });
     if (!workerOnline()) { const qa = quickAnswer(text); if (qa) await Sync.atlasAnswered(m.id, qa); }
     await atlasFetch(); atlasPoll();
-  } catch (e) { toast(`Couldn't send: ${e.message}`); D.atlas = D.atlas.filter((q) => !String(q.id).startsWith("tmp")); if (t) t.innerHTML = threadHTML(); }
+  } catch (e) { toast(`Couldn't send to Atlas. ${errHint(e)}`); D.atlas = D.atlas.filter((q) => !String(q.id).startsWith("tmp")); if (t) t.innerHTML = threadHTML(); const back = $("#atlasIn"); if (back && !back.value) { back.value = text; back.dispatchEvent(new Event("input")); } }
   atlas.sending = false;
 }
 // apply what Atlas suggested, once you tap Apply
@@ -1406,7 +1441,7 @@ async function enablePush() {
     D.settings.reminders = { ...REM_DEF, ...(D.settings.reminders || {}), on: true }; save();
     reg.showNotification("Reminders are on", { body: "This is how Rep will nudge you. Change the times in Settings.", icon: "icons/icon-192.png", tag: "test" });
     keepScroll(render); toast("Reminders on");
-  } catch (e) { toast(`Couldn't turn on reminders: ${e.message}`); }
+  } catch (e) { toast(`Couldn't turn on reminders. ${errHint(e)}`); }
 }
 async function disablePush() {
   const D = get(); D.settings.reminders = { ...(D.settings.reminders || {}), on: false }; save(); keepScroll(render); toast("Reminders off");
@@ -1487,7 +1522,7 @@ const WEBAPP = "webapp://lucagentilesoccer-blip.github.io/rep/";
 VIEWS.widget = () => {
   const on = Sync.enabled(), step = (t, d) => `<li><b>${t}</b><p>${d}</p></li>`;
   const kinds = [["Today", "Leave it blank", "Today's workout. Large lists every lift with today's weights.", "Small, medium, large, Lock Screen"],
-    ["Readiness", "ready", "Your score with sleep and HRV against your target.", "Small, medium, Lock Screen"],
+    ["Recovery", "ready", "Your score with sleep and HRV against your target.", "Small, medium, Lock Screen"],
     ["Week", "week", "Lifts done this week, sets, PRs and the last 4 weeks.", "Small, medium, Lock Screen circle"],
     ["Strength", "strength", "Estimated max on your main lifts and the 4-week change.", "Small, medium"]];
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header><div class="date" style="margin-left:4px">Free, about 5 minutes</div><h1 style="margin:0 4px 8px">Widgets</h1>
@@ -1610,7 +1645,7 @@ document.addEventListener("click", (ev) => {
     case "checkin-only": openCheckin(null); break;
     case "ready-detail": location.hash = "score/recovery"; break;
     case "apple-sleep": { const v = $("#appleSleep").value, d = iso(), h = (D.health[d] ||= {}); if (v === "") delete h.apple; else h.apple = Math.max(0, Math.min(100, Math.round(+v))); save(); Sync.sendHealth([{ date: d, apple_sleep: h.apple ?? null, src: "manual" }]).catch(() => {}); haptic(); toast(v === "" ? "Using Rep's estimate" : "Matched to Apple"); keepScroll(render); break; }
-    case "watch-sync": { haptic(); if (!Sync.enabled()) { location.hash = "watch"; break; } el.classList.add("spin"); Sync.syncNow().then(() => { softRefresh(); toast("Up to date"); }).catch(() => toast("Couldn't reach your database")).finally(() => el.classList.remove("spin")); break; }
+    case "watch-sync": { haptic(); if (!Sync.enabled()) { location.hash = "watch"; break; } el.classList.add("spin"); Sync.syncNow().then(() => { softRefresh(); toast(Sync.status.state === "error" ? `Couldn't sync. ${errHint({ message: Sync.status.error })}` : "Up to date"); }).catch(() => toast("Couldn't reach your database. Check your connection and try again.")).finally(() => el.classList.remove("spin")); break; }
     case "open-routine": location.hash = `routine/${el.dataset.key}`; break;
     case "ci-area": ci.areas = ci.areas.includes(v) ? ci.areas.filter((a) => a !== v) : [...ci.areas, v]; el.setAttribute("aria-pressed", ci.areas.includes(v)); reSheet("#ciDyn", ciDyn()); break;
     case "ci-sleep": ci.sleep = Math.min(12, Math.max(3, ci.sleep + +v)); $("#ciSleep").textContent = `${ci.sleep.toFixed(1)}h`; reSheet("#ciDyn", ciDyn()); break;
@@ -1670,7 +1705,7 @@ document.addEventListener("click", (ev) => {
     case "ld-save": D.loads.push({ id: uid(), date, kind: ld.kind, min: ld.min, rpe: ld.rpe, ev: ld.ev || null }); save(); closeSheet(); keepScroll(render); toast("Session logged"); break;
     case "health-edit": healthSheet(); break;
     case "health-save": { const row = { date, sleep: $("#hSleep").value === "" ? undefined : +$("#hSleep").value * 60, hrv: $("#hHrv").value, rhr: $("#hRhr").value }; B.ingestHealth(row, "manual"); Sync.sendHealth([{ ...row, src: "manual" }]).catch(() => {}); } closeSheet(); keepScroll(render); toast("Numbers saved"); break;
-    case "health-pull": B.pullHealth().then((n) => { render(); toast(`Synced ${n} day${n === 1 ? "" : "s"}`); }).catch((e) => toast(`Sync didn't work: ${e.message}`)); break;
+    case "health-pull": B.pullHealth().then((n) => { render(); toast(`Synced ${n} day${n === 1 ? "" : "s"}`); }).catch((e) => toast(`Couldn't sync. ${errHint(e)}`)); break;
     case "weigh": weighSheet(); break;
     case "w-adj": { const i = $("#wLb"); i.value = (Math.round((+i.value + +v) * 10) / 10).toFixed(1); break; }
     case "w-log": { const lb = +$("#wLb").value; if (lb > 50 && lb < 500) { D.weights = (D.weights || []).filter((w) => w.date !== date); D.weights.push({ date, lb }); save(); closeSheet(); keepScroll(render); toast("Weight saved"); } else toast("Enter your weight in pounds"); break; }
@@ -1691,7 +1726,7 @@ document.addEventListener("click", (ev) => {
     case "cycle-now": D.settings.cycleStart = iso(mondayOf(new Date())); save(); render(); toast("New cycle starts this week"); break;
     case "plan-edit": planSheet(); break;
     case "plan-builder": location.hash = "builder"; break;
-    case "plan-save": try { const p = JSON.parse($("#planTxt").value); if (!p.sessions || !p.week || !p.cycle || !p.rules) throw new Error("it needs sessions, week, cycle and rules"); D.planOverride = p; save(); closeSheet(); render(); toast("Plan saved"); } catch (e) { toast(`Plan not saved: ${e.message}`); } break;
+    case "plan-save": try { const p = JSON.parse($("#planTxt").value); if (!p.sessions || !p.week || !p.cycle || !p.rules) throw new Error("it needs sessions, week, cycle and rules"); D.planOverride = p; save(); closeSheet(); render(); toast("Plan saved"); } catch (e) { toast(e instanceof SyntaxError ? "Plan not saved. The text isn't valid JSON, so check for a missing comma or bracket." : `Plan not saved: ${e.message}`); } break;
     case "plan-reset": confirmSheet("Use the default plan?", "Your edited plan gets replaced by the one in the app's code.", "Use default plan", () => { D.planOverride = null; save(); render(); }); break;
     case "export": exportData(); break;
     case "wipe": confirmSheet("Erase everything?", "All workouts, check-ins and settings on this phone get deleted. Export a backup first.", "Erase everything", () => { wipe(); render(); toast("Everything erased"); }); break;
@@ -1711,11 +1746,11 @@ document.addEventListener("click", (ev) => {
     case "bd-ss": { const e = bd.S.ex[+v]; e.ss = !e.ss; keepScroll(render); break; }
     case "bd-add": pickerSheet(); break;
     case "bd-pick": { const x = EXERCISES[v], lift = bd.S.kind === "lift"; bd.S.ex.push(lift ? { id: v, name: x.name, sets: 3, reps: "8-12", rir: "1-2", rest: 90, group: GROUP_OF(x.muscles), log: true, muscles: x.muscles, bar: !!x.bar, db: !!x.db } : { id: v, name: x.name, reps: "2 × 10", group: GROUP_OF(x.muscles) }); closeSheet(); keepScroll(render); toast(`Added ${x.name}`); break; }
-    case "sync-on": D.settings.syncKey = Sync.newKey(); save(true); toast("Cloud sync on"); Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); keepScroll(render); break;
-    case "sync-now": Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Sync problem: ${Sync.status.error}`); }); break;
+    case "sync-on": D.settings.syncKey = Sync.newKey(); save(true); toast("Cloud sync on"); Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Couldn't sync. ${errHint({ message: Sync.status.error })}`); }); keepScroll(render); break;
+    case "sync-now": Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Couldn't sync. ${errHint({ message: Sync.status.error })}`); }); break;
     case "sync-key": keySheet(); break;
     case "sync-join": joinSheet(); break;
-    case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect: ${Sync.status.error}`); }); break; }
+    case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect. ${errHint({ message: Sync.status.error })}`); }); break; }
     case "push-on": enablePush(); break;
     case "widget-copy": copyWidget(); break;
     case "shortcut-make": navigator.clipboard.writeText(WEBAPP).catch(() => {}).finally(() => { toast("Link copied"); setTimeout(() => (location.href = "shortcuts://create-shortcut"), 500); }); break;

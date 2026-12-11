@@ -87,7 +87,7 @@ export const PLAN = {
       ],
     },
     D: {
-      kind: "lift", title: "Legs D + speed", sub: "No-game weekends only",
+      kind: "lift", title: "Legs D + speed", sub: "Free weekends only",
       tip: "Accelerations only once your PT OKs them.",
       ex: [
         { id: "rfess", name: "Rear-foot split squat", db: true, sets: 3, reps: "8 / side", rir: "2", rest: 90, group: "legs", log: true, muscles: ["quads", "glutes", "adductors"] },
@@ -110,7 +110,7 @@ export const PLAN = {
 
     // ── ROUTINES (checklists) ───────────────────────────
     recovery: {
-      kind: "routine", title: "Recovery", sub: "Game weekend or too sore",
+      kind: "routine", title: "Recovery", sub: "Busy weekend or too sore",
       tip: "Easy the whole way. Nothing should hurt.",
       ex: [
         { id: "r-walk", name: "Easy walk or bike", reps: "10-20 min", group: "mobility" },
