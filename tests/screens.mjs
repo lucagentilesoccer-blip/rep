@@ -1,0 +1,75 @@
+// Screenshot run: opens Rep at iPhone size with an empty phone, walks Today → check-in → a short
+// workout → save, then Health, Progress and Atlas, and saves a picture of each step to tests/shots/.
+// Fails if the page throws. Runs in GitHub Actions (.github/workflows/screens.yml); locally:
+//   npm i --no-save playwright && npx playwright install chromium && python3 -m http.server 8765 & node tests/screens.mjs
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.env.REP_URL || "http://localhost:8765/";
+const OUT = new URL("./shots/", import.meta.url).pathname;
+mkdirSync(OUT, { recursive: true });
+
+const errors = [];
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ ...devices["iPhone 13"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce", serviceWorkers: "block" });
+// No network beyond the local server: no database, no fonts from elsewhere.
+await ctx.route((url) => !url.href.startsWith(BASE), (r) => r.abort());
+const page = await ctx.newPage();
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(`console: ${m.text()}`); });
+
+let n = 0;
+const shot = async (name, full = true) => {
+  await page.waitForTimeout(900);
+  const file = `${OUT}${String(++n).padStart(2, "0")}-${name}.png`;
+  await page.screenshot({ path: file, fullPage: full });
+  console.log(process.env.CI ? `::notice title=Screen ${n}::${name}` : `shot ${file}`);
+};
+const visible = async (sel) => { const l = page.locator(sel).first(); return (await l.count()) && (await l.isVisible()) ? l : null; };
+const tap = async (sel) => { const l = await visible(sel); if (!l) return false; await l.click(); await page.waitForTimeout(350); return true; };
+
+await page.goto(BASE + "#today");
+await page.waitForSelector("#app > *", { timeout: 15000 });
+await shot("today");
+await shot("today-top", false);
+
+// Start today's lift, or pick one from "Do a different workout" on a rest day.
+if (!(await tap('[data-act=checkin]'))) {
+  await tap('[data-act=other-workouts]');
+  await tap('.sheet [data-act=checkin]');
+}
+await shot("checkin", false);
+await tap('.sheet [data-act=ci-go]');
+await page.waitForTimeout(800);
+await shot("workout-start", false);
+
+// Log a few sets the way he would: one tap on the dock, pick a weight if asked, skip the rest.
+for (let i = 0; i < 6; i++) {
+  if (!(await tap('#logdock [data-act=log-next]'))) break;
+  if (await tap('.sheet [data-act=dial-ok]')) await tap('#logdock [data-act=log-next]');
+  if (i === 0) await shot("rest-timer", false);
+  await tap('#rest [data-act=rest-skip]');
+  if (i === 1) await shot("workout-mid", false);
+}
+const logged = await page.locator('.tok[aria-label$=", done"]').count();
+console.log(`${process.env.CI ? "::notice title=Workout::" : ""}set tokens marked done: ${logged}`);
+await shot("workout-after-sets");
+if (await tap('[data-act=w-finish]')) {
+  await shot("finish-sheet", false);
+  await tap('.sheet [data-act=w-save]');
+  await page.waitForTimeout(800);
+  await shot("after-save", false);
+}
+const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem("rep.v1") || "{}").sessions || []).length);
+console.log(`${process.env.CI ? "::notice title=Saved::" : ""}workouts saved on the phone: ${saved}`);
+if (!saved) errors.push("the workout was not saved");
+
+for (const tab of ["today", "body", "progress", "coach"]) {
+  await page.goto(BASE + "#" + tab);
+  await page.waitForTimeout(600);
+  await shot(`tab-${tab}`);
+}
+
+await browser.close();
+if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
+console.log(`ok: ${n} screenshots, no page errors`);

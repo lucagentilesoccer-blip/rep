@@ -2,3 +2,5 @@ atlas/config.json
 atlas/state.json
 atlas/*.log*
 atlas/notebook.json
+tests/shots/
+node_modules/
