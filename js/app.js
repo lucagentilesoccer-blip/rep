@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.11.0";
+const VERSION = "8.12.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -42,7 +42,7 @@ function setField(key) { const f = FIELD[key] || FIELD.none, [a, b, c, s] = f, r
 
 // ── router ───────────────────────────────────────────
 let view = "today", arg = "";
-const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget", "score"];
+const FOCUS = ["welcome", "workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget", "score"];
 const TABS = ["today", "body", "progress", "coach"];
 let navDir = "";
 function route() {
@@ -52,6 +52,7 @@ function route() {
   if (view === "gaffer") view = "coach";
   $("#scrim")?.remove();
   if (view === "workout" && !get().active) { location.hash = "today"; return; }
+  if (view === "today" && freshStart()) view = "welcome"; // first open on a new phone: a short hello before the plan
   // which way the new page slides in: tabs left/right by position, detail pages push in from the right
   if (!navDir && was !== view) {
     const a = TABS.indexOf(was), b = TABS.indexOf(view);
@@ -75,6 +76,7 @@ let lastSig = "";
 const sig = () => { const D = get(); return JSON.stringify([view, arg, iso(), D.sessions.length, D.sessions.at(-1)?.id, D.health, D.schedule, D.notes, D.seenNotes, D.checkins.length, D.loads.length, (D.weights || []).length, D.settings.games, !!D.planOverride, !!D.active]); };
 function render(still = false) {
   const r = B.readiness(); setField(r ? BAND[r.key] : "none");
+  document.body.classList.toggle("nosync", !Sync.enabled()); // no chat box until chat can actually work
   app.classList.toggle("still", still);
   keepHeld(app, () => (app.innerHTML = (VIEWS[view] || VIEWS.today)())); after[view]?.(); if (!still) countUp(app);
   lastSig = sig();
@@ -93,7 +95,7 @@ function countUp(root) {
   if (calm()) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
     const to = +el.dataset.count, t0 = performance.now(), d = 900;
-    const step = (t) => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
+    const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / d)), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
     el.textContent = 0; requestAnimationFrame(step);
   });
 }
@@ -113,7 +115,7 @@ function dayNodes(date) {
   if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
   else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
   else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
-  else nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") });
+  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
   else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
@@ -208,7 +210,11 @@ VIEWS.today = () => {
   const S = day.lift ? P.sessions[day.lift] : null;
   x += miniRings(date); // the four scores up top, small; each opens its own page
   // Atlas, in one line: just the headline of today's read; the rest lives on the Atlas tab
-  { const an = atlasNote("today"), [lead] = leadSplit(an ? an.body : atlasLine(r)); x += `<a class="coachline top" href="#coach" aria-label="Atlas: ${esc(lead)}"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(lead)}</p><span class="chev">${I.chev}</span></a>`; }
+  { const an = atlasNote("today"), [lead] = leadSplit(an ? an.body : atlasLine(r)), D0 = get();
+    // no read yet: Atlas is asking for a check-in, so the tap opens the check-in rather than a chat
+    const ask = !an && !r && !(D0.notes || []).some((n) => n.author !== "atlas" && !(D0.seenNotes || []).includes(n.id));
+    const inner = `<span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(ask ? "How sore are you, and how did you sleep? Check in and I'll tell you how hard to go." : lead)}</p><span class="chev">${I.chev}</span>`;
+    x += ask ? `<button class="coachline top" data-act="checkin-only" aria-label="Check in with Atlas">${inner}</button>` : `<a class="coachline top" href="#coach" aria-label="Atlas: ${esc(lead)}">${inner}</a>`; }
   const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
   x += timelineHTML(date, ctx);
 
@@ -217,7 +223,8 @@ VIEWS.today = () => {
 };
 // what the Watch numbers predict: how strong you'll be today, and tomorrow's readiness with usual vs target sleep
 function forecastHTML(date, w) {
-  const st = L.strengthToday(date), tm = B.tomorrow(date); if (!st && !tm) return "";
+  // "vs your usual" needs a usual: no strength forecast until there are a few lifts to compare with
+  const st = L.lifts().length >= 3 ? L.strengthToday(date) : null, tm = B.tomorrow(date); if (!st && !tm) return "";
   const pct = st ? Math.round(st.pct * 100) : 0, hm2 = (m) => B.hm(m).replace(" ", "");
   const main = w?.ex.find((e) => e.target && e.log !== false), pr = main ? L.predictReps(main, main.target, 0, date) : null;
   return `<button class="fcast" data-act="ready-detail">
@@ -236,9 +243,12 @@ function sleepVs(h) {
 }
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
+  const rows = Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== "nightly");
+  const row = ([k, S2]) => `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`;
+  // lifts and routines apart, so the list reads as two short choices instead of one long one
+  const group = (t, list) => list.length ? `<div class="sec">${t}</div><div class="list">${list.map(row).join("")}</div>` : "";
   sheet(`<h2 style="font-size:28px;margin-bottom:4px">Other workouts</h2><p class="fog sm" style="margin-bottom:10px">Swap today's plan for something else. Your week adjusts around it.</p>
-    <div class="list">${Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== "nightly").map(([k, S2]) =>
-    `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>
+    ${group("Lifts", rows.filter(([, S2]) => S2.kind === "lift"))}${group("Routines", rows.filter(([, S2]) => S2.kind !== "lift"))}
     <div class="stack"><button class="btn ghost block" data-act="plan-builder">Edit your plan</button></div>`);
 }
 // the headline is set word by word so the launch can stamp each word up from below
@@ -308,7 +318,7 @@ function readyDetail() {
 let ci = null;
 function openCheckin(key) {
   const last = get().checkins.filter((c) => c.date === iso()).pop(), h = B.healthOn(iso());
-  ci = { key, level: last?.level ?? 2, areas: last?.areas || [], flags: [], sleep: 7.5, needSleep: !h?.sleep };
+  ci = { key, level: last?.level ?? 2, areas: last?.areas || [], flags: [], sleep: null, needSleep: !h?.sleep }; // sleep stays empty until you set it, so a default never becomes a score
   sheet(ciHTML());
 }
 const vTone = (v) => (v.tone === "good" ? "fresh" : v.tone === "watch" ? "steady" : "drained");
@@ -320,14 +330,14 @@ function ciHTML() {
     <div class="big plate" id="ciNum" style="color:${COL[vTone(v)]};margin-top:12px">${ci.level}</div>
     <input type="range" min="0" max="10" step="1" value="${ci.level}" data-act="ci-level" aria-label="Soreness from 0 to 10"><div class="scale"><span>0, fresh</span><span>10, wrecked</span></div>
     <div class="sec">Where</div><div class="chips">${["legs", "upper", "core"].map((a) => `<button class="chip" data-act="ci-area" data-v="${a}" aria-pressed="${ci.areas.includes(a)}">${a[0].toUpperCase() + a.slice(1)}</button>`).join("")}</div>
-    ${ci.needSleep ? `<div class="sec">Sleep last night</div><div class="stepper"><button data-act="ci-sleep" data-v="-0.5" aria-label="Less sleep">−</button><span class="plate" style="font-size:40px;min-width:130px;text-align:center" id="ciSleep">${ci.sleep.toFixed(1)}h</span><button data-act="ci-sleep" data-v="0.5" aria-label="More sleep">+</button></div>` : ""}
+    ${ci.needSleep ? `<div class="sec">Sleep last night</div><div class="stepper"><button data-act="ci-sleep" data-v="-0.5" aria-label="Less sleep">−</button><span class="plate" style="font-size:40px;min-width:130px;text-align:center" id="ciSleep">${ci.sleep == null ? "–" : `${ci.sleep.toFixed(1)}h`}</span><button data-act="ci-sleep" data-v="0.5" aria-label="More sleep">+</button></div><p class="xs fog" id="ciSleepHint" style="text-align:center;margin-top:6px">${ci.sleep == null ? "Skip it if you're not sure" : ""}</p>` : ""}
     <div id="ciDyn">${ciDyn()}</div>
     <details style="margin-top:14px"><summary class="fog sm" style="min-height:44px;display:flex;align-items:center">Something feel wrong?</summary><div class="list">${P.redFlags.map((f, i) => `<button class="r" data-act="ci-flag" data-v="${i}"><span class="grow">${esc(f)}</span></button>`).join("")}</div></details>`;
 }
 function previewReady() {
   const D = get(), date = iso(), h0 = D.health[date];
   D.checkins.push({ date, level: ci.level, areas: ci.areas, flags: [] });
-  if (ci.needSleep) D.health[date] = { ...(h0 || {}), sleep: ci.sleep * 60 };
+  if (ci.needSleep && ci.sleep != null) D.health[date] = { ...(h0 || {}), sleep: ci.sleep * 60 };
   const r = B.readiness(date);
   D.checkins.pop(); if (h0) D.health[date] = h0; else delete D.health[date];
   return r;
@@ -344,7 +354,7 @@ function ciDyn() {
 function commitCheckin() {
   const D = get(), date = iso();
   D.checkins.push({ date, level: ci.level, areas: ci.areas, flags: ci.flags });
-  if (ci.needSleep && !ci.flags.length) B.ingestHealth({ date, sleep: ci.sleep * 60 }, "manual");
+  if (ci.needSleep && ci.sleep != null && !ci.flags.length) B.ingestHealth({ date, sleep: ci.sleep * 60 }, "manual");
   save();
 }
 function startWorkout(key) {
@@ -443,7 +453,7 @@ function exHTML(e, i) {
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
-    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="Weight ${tw || "not set"} lb, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">Weight</span>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">–</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
 </div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
@@ -609,7 +619,7 @@ function dialHTML() {
     <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${v}<small>${f === "w" ? "lb" : "reps"}</small></span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
     ${pm ? `<div class="dialplates">${plateGlyphs(pm.side)}<span class="fog sm">${pm.side.length ? "each side" : ""}</span></div>` : ""}
     ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${p}</b></button>`).join("")}</div>` : ""}
-    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done ? " for the rest" : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
+    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
 }
 function dialAdj(dir) {
   const e = get().active.ex[dial.i];
@@ -924,14 +934,14 @@ function ringsHero(date = iso()) {
       ${cell("recovery", true, rec?.score ?? null, recCol(rec), "Recovery", rec ? esc(rec.t) : "Check in", { delta: vsYesterday("rec", rec?.score, date) })}
       ${cell("strain", false, st.pct, SC.strain, "Strain", `Aim ${st.target[0]}–${st.target[1]}`, { band: st.target })}
     </section>
-    <a class="ebank" href="#score/energy"><div class="ehead"><span class="rlab">Energy bank</span><b class="plate" data-count="${e.now}">${e.now}</b><span class="rsub">about ${e.atBed} by bedtime</span></div>${energyLine(e)}
+    <a class="ebank" href="#score/energy"><div class="ehead"><span class="rlab">Energy bank</span>${e.known ? `<b class="plate" data-count="${e.now}">${e.now}</b><span class="rsub">about ${e.atBed} by bedtime</span>` : `<b class="plate">–</b><span class="rsub">Starts from your recovery score</span>`}</div>${e.known ? energyLine(e) : ""}
       <div class="eaxis"><span>${clock(e.wake)}</span><span>now</span><span>${clock(e.bed)}</span></div></a>
     <a class="coachline top hpill" href="#coach"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(healthRead(S))}</p><span class="chev">${I.chev}</span></a>`;
 }
 // small rings for Today
 function miniRings(date = iso()) {
   const S = scoresNow(date), m = (key, v, color, label, extra = {}) => `<a class="mring" href="#score/${key}"><span class="rwrap">${ringSVG(v, { size: 76, w: 7.5, color, ...extra })}<b class="plate">${v ?? "–"}</b></span><span>${label}</span></a>`;
-  return `<div class="minirings">${m("sleep", S.sleep?.score ?? null, SC.sleep, "Sleep")}${m("recovery", S.rec?.score ?? null, recCol(S.rec), "Recovery")}${m("strain", S.strain.pct, SC.strain, "Strain", { band: S.strain.target })}${m("energy", S.energy.now, SC.energy, "Energy")}</div>`;
+  return `<div class="minirings">${m("sleep", S.sleep?.score ?? null, SC.sleep, "Sleep")}${m("recovery", S.rec?.score ?? null, recCol(S.rec), "Recovery")}${m("strain", S.strain.pct, SC.strain, "Strain", { band: S.strain.target })}${m("energy", S.energy.known ? S.energy.now : null, SC.energy, "Energy")}</div>`;
 }
 // 14 days as bars
 function histBars(kind, color) {
@@ -975,16 +985,17 @@ VIEWS.score = () => {
     const st = S.strain;
     x += head("Strain", st.pct, SC.strain, st.where === "under" ? `Room for ${st.target[0] - st.pct} more today` : st.where === "in" ? "Right in today's range" : "Past today's range", { band: st.target });
     x += tabsRow;
-    x += `<div class="srange"><span class="rlab">Today's range</span><b class="plate">${st.target[0]}–${st.target[1]}</b><span class="rsub">Set by your recovery</span></div>`;
+    x += `<div class="srange"><span class="rlab">Today's range</span><b class="plate">${st.target[0]}–${st.target[1]}</b><span class="rsub">${B.readiness() ? "Set by your recovery" : "A normal day until you check in"}</span></div>`;
     x += `<div class="sec">What added strain</div>${st.parts.length ? `<div class="sparts flat">${st.parts.map((p) => `<div><span class="pk">${esc(p.k)}</span><span class="pm"><i style="width:${Math.min(100, Math.round((p.v / Math.max(1, st.load)) * 100))}%;background:var(--ember)"></i></span><b class="plate">${Math.round(p.v)}</b></div>`).join("")}</div>` : `<p class="fog sm pad">Nothing yet today. Lifts, practices and Watch activity add to it.</p>`}`;
     x += `<div class="sec">Last 14 days</div>${histBars("strain", SC.strain)}`;
     if (!st.watch) x += `<p class="xs dim" style="margin:10px 6px 0">Only what you log in Rep counts right now. With the Watch Shortcut, walks, games and everything else count too.</p>`;
   } else {
     const e = S.energy;
-    x += head("Energy bank", e.now, SC.energy, `About ${e.atBed} by bedtime`);
+    x += head("Energy bank", e.known ? e.now : null, SC.energy, e.known ? `About ${e.atBed} by bedtime` : "Check in or connect your Watch to start it");
     x += tabsRow;
-    x += `<div class="ebig">${energyLine(e, 340, 150, 8)}<div class="eaxis"><span>Woke ${clock(e.wake)}</span><span>Bed ${clock(e.bed)}</span></div></div>`;
-    x += `<dl class="meaning"><div><dt>Started at ${e.start}</dt><dd>Your morning recovery score is what you wake up with.</dd></div><div><dt>Drains as you go</dt><dd>A little every waking hour, more for hard training. Today's strain is ${S.strain.pct}.</dd></div><div><dt>Refills overnight</dt><dd>Sleep is the only real recharge, which is why tomorrow's start depends on tonight.</dd></div></dl>`;
+    if (!e.known) x += `<div class="stack"><button class="btn block" data-act="checkin-only">Check in now</button></div>`;
+    else x += `<div class="ebig">${energyLine(e, 340, 150, 8)}<div class="eaxis"><span>Woke ${clock(e.wake)}</span><span>Bed ${clock(e.bed)}</span></div></div>`;
+    x += `<dl class="meaning"><div><dt>${e.known ? `Started at ${e.start}` : "Starts at your recovery score"}</dt><dd>Your morning recovery score is what you wake up with.</dd></div><div><dt>Drains as you go</dt><dd>A little every waking hour, more for hard training. Today's strain is ${S.strain.pct}.</dd></div><div><dt>Refills overnight</dt><dd>Sleep is the only real recharge, which is why tomorrow's start depends on tonight.</dd></div></dl>`;
   }
   return x + `<div style="height:40px"></div>`;
 };
@@ -1246,6 +1257,10 @@ const timeLabel = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", m
 function threadMsgs() { const cut = get().atlasCleared || 0; return (get().atlas || []).filter((m) => typeof m.id !== "number" || m.id > cut); }
 function threadHTML() {
   const msgs = threadMsgs();
+  // without cloud sync there's no chat yet, but the quick answers still work on the phone
+  if (!msgs.length && !Sync.enabled()) return `<div class="atempty"><p>Chatting with me needs cloud sync. Until then, these quick answers work right here.</p>
+    <div class="askgrid">${suggestions().filter((q) => quickAnswer(q)).slice(0, 4).map((q) => `<button class="glass" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <a class="btn block" href="#settings" style="margin-top:14px">Set up cloud sync</a></div>`;
   if (!msgs.length) return `<div class="atempty"><p>Ask me anything about your training. I can see your plan, your lifts, check-ins, Watch data and your About me, and I can change today's workout or log sets when you ask.</p>
     <div class="askgrid">${suggestions().slice(0, 4).map((q) => `<button class="glass" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
   const last = msgs[msgs.length - 1], waiting = last.role === "user" && last.status !== "error";
@@ -1313,7 +1328,7 @@ VIEWS.coach = () => {
   const thinking = threadMsgs().slice(-1)[0]?.role === "user";
   return `<header class="athead"><span class="orbig ${thinking && workerOnline() ? "thinking" : ""}" aria-hidden="true"></span><div class="grow"><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div>${threadMsgs().length ? `<button class="orb glass" data-act="atlas-new" aria-label="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ""}</header>
     <section class="brief"><div class="nk">Today's read</div>${restTxt ? `<details class="leadmore"><summary><p class="lead">${esc(lead)}</p><span class="more2">More</span></summary><p class="rest">${esc(restTxt)}</p></details>` : `<p class="lead">${esc(lead)}</p>`}
-      <div class="bscores">${[["sleep", "Sleep", S.sleep?.score, SC.sleep], ["recovery", "Recovery", S.rec?.score, recCol(S.rec)], ["strain", "Strain", S.strain.pct, SC.strain], ["energy", "Energy", S.energy.now, SC.energy]].map(([k, n, v, c]) => `<a href="#score/${k}" style="--rc:${c}"><i></i>${n}<b class="plate">${v ?? "–"}</b></a>`).join("")}</div></section>
+      <div class="bscores">${[["sleep", "Sleep", S.sleep?.score, SC.sleep], ["recovery", "Recovery", S.rec?.score, recCol(S.rec)], ["strain", "Strain", S.strain.pct, SC.strain], ["energy", "Energy", S.energy.known ? S.energy.now : null, SC.energy]].map(([k, n, v, c]) => `<a href="#score/${k}" style="--rc:${c}"><i></i>${n}<b class="plate">${v ?? "–"}</b></a>`).join("")}</div></section>
     ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""} ${c.stat ? "hasstat" : ""}" data-act="atlas-card" data-v="${k}">${c.stat ? `<span class="istat plate">${esc(c.stat)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</span>` : `<i class="tn" aria-hidden="true"></i>`}<b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
     <div class="thread" id="thread">${threadHTML()}</div>
     <div class="hscroll suggest">${suggestions().map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
@@ -1356,7 +1371,11 @@ function errHint(e) {
 }
 async function atlasSendMsg(text) {
   text = (text || "").trim(); if (!text || atlas.sending) return;
-  if (!Sync.enabled()) return toast("Turn on cloud sync in Settings to chat with Atlas");
+  if (!Sync.enabled()) { // answer on the phone when it can; nothing is sent anywhere
+    const qa = quickAnswer(text);
+    return sheet(`<div class="nk">Atlas</div><h2 style="font-size:26px;margin:2px 0 12px">${esc(text)}</h2><div class="mb">${qa ? fmtMsg(qa.replace(/^Quick answer: /, "")) : `<p>I can answer that once cloud sync is on. Then I can see your whole history and reply in full.</p>`}</div>
+      <div class="stack">${qa ? "" : `<a class="btn chalk block" href="#settings">Set up cloud sync</a>`}<button class="btn ghost block" data-act="close">Close</button></div>`);
+  }
   atlas.sending = true;
   const D = get(); D.atlas = [...(D.atlas || []), { id: `tmp${Date.now()}`, role: "user", body: text, status: "pending" }];
   const t = $("#thread"); if (t) { t.innerHTML = threadHTML(); t.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" }); }
@@ -1440,6 +1459,42 @@ const IC = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
 };
 const ico = (k, tone) => `<span class="ico ${tone}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg></span>`;
+// ── first open: three short steps (what Rep is, what you lift with, your week), then Today ──
+// Only on a brand-new phone with nothing logged and no sync key. Nothing here touches cloud sync.
+let wel = 0;
+function freshStart() { const D = get(); return !D.settings.welcomed && !D.settings.syncKey && !D.active && !D.sessions.length && !D.checkins.length && !D.loads.length && !Object.keys(D.health || {}).length; }
+const WEL_PLATES = [45, 35, 25, 10, 5, 2.5], WEL_BARS = [45, 35, 33, 15];
+VIEWS.welcome = () => {
+  const s = get().settings, dots = `<div class="weldots" aria-label="Step ${wel + 1} of 3">${[0, 1, 2].map((k) => `<i${k === wel ? ' class="on"' : ""}></i>`).join("")}</div>`;
+  const top = `<header class="top">${wel ? `<button class="orb glass" data-act="wel-back" aria-label="Back">${I.back}</button>` : "<span></span>"}<button class="link" data-act="wel-done">Skip</button></header>`;
+  if (wel === 0) return `${top}
+    <div class="welhero" aria-hidden="true"><span class="pgs">${[45, 45, 25, 10, 5].map((p) => `<i class="pg ${plateTone(p)}">${p}</i>`).join("")}</span></div>
+    ${mastHTML("Get a little stronger every week")}
+    <div class="welpts">
+      <p><b>Today's weights are picked for you</b><span>From your last workout, a little heavier when you've earned it.</span></p>
+      <p><b>Atlas is your coach</b><span>Check in each morning and it tells you how hard to go.</span></p>
+      <p><b>Your data stays on this phone</b><span>Unless you turn on cloud sync in Settings.</span></p>
+    </div>
+    ${dots}<button class="btn chalk block" data-act="wel-next">Get started</button>`;
+  if (wel === 1) return `${top}
+    <h1 class="welh">What do you lift with?</h1><p class="fog welsub">Rep uses this to work out the plates on each side of the bar.</p>
+    <div class="sec">Bar weight</div><div class="seg" role="group" aria-label="Bar weight">${WEL_BARS.map((b) => `<button data-act="wel-bar" data-v="${b}" aria-pressed="${+s.bar === b}">${b} lb</button>`).join("")}</div>
+    <div class="sec">Plates you own<span class="xs dim">Tap to add or remove</span></div>
+    <div class="welplates" role="group" aria-label="Plates you own">${WEL_PLATES.map((p) => `<button class="pg ${plateTone(p)}" data-act="wel-plate" data-v="${p}" aria-pressed="${s.plates.includes(p)}" aria-label="${p} lb plates">${p}</button>`).join("")}</div>
+    <div class="sec">Dumbbells you own</div>
+    <div class="list"><div class="fld"><span class="grow lbl">Weights, in pounds</span><span class="unit"><input type="text" value="${esc((s.dumbbells || []).join(", "))}" data-act="dbs-own" aria-label="Dumbbells you own, in pounds" style="text-align:right"><span class="fog sm">lb</span></span></div></div>
+    ${dots}<button class="btn chalk block" data-act="wel-next">Next</button>`;
+  return `${top}
+    <h1 class="welh">Here's your week</h1><p class="fog welsub">Lift days have a bar, routines a dot. Tap a day to see what's on it.</p>
+    ${weekStrip(iso())}
+    <p class="fog sm welnote">You can change the workouts and days any time in Settings, under Workouts and week.</p>
+    <div class="list">
+      <a class="r" href="#watch"><span class="grow t">Connect your Apple Watch</span><span class="s">Optional</span><span class="chev">${I.chev}</span></a>
+      <button class="r" data-act="sync-join"><span class="grow t">I already use Rep on another device</span><span class="chev">${I.chev}</span></button>
+    </div>
+    ${dots}<button class="btn chalk block" data-act="wel-done">Start training</button>`;
+};
+
 VIEWS.settings = () => {
   const s = get().settings, edited = !!get().planOverride, R = s.reminders || {};
   const remOn = R.on && pushOK() && Notification.permission === "granted";
@@ -1722,7 +1777,7 @@ document.addEventListener("click", (ev) => {
     case "watch-sync": { haptic(); if (!Sync.enabled()) { location.hash = "watch"; break; } el.classList.add("spin"); Sync.syncNow().then(() => { softRefresh(); toast(Sync.status.state === "error" ? `Couldn't sync. ${errHint({ message: Sync.status.error })}` : "Up to date"); }).catch(() => toast("Couldn't reach your database. Check your connection and try again.")).finally(() => el.classList.remove("spin")); break; }
     case "open-routine": location.hash = `routine/${el.dataset.key}`; break;
     case "ci-area": ci.areas = ci.areas.includes(v) ? ci.areas.filter((a) => a !== v) : [...ci.areas, v]; el.setAttribute("aria-pressed", ci.areas.includes(v)); reSheet("#ciDyn", ciDyn()); break;
-    case "ci-sleep": ci.sleep = Math.min(12, Math.max(3, ci.sleep + +v)); $("#ciSleep").textContent = `${ci.sleep.toFixed(1)}h`; reSheet("#ciDyn", ciDyn()); break;
+    case "ci-sleep": ci.sleep = Math.min(12, Math.max(3, (ci.sleep ?? 7.5) + +v)); $("#ciSleep").textContent = `${ci.sleep.toFixed(1)}h`; $("#ciSleepHint") && ($("#ciSleepHint").textContent = ""); reSheet("#ciDyn", ciDyn()); break;
     case "ci-flag": ci.flags = [...new Set([...ci.flags, plan().redFlags[+v]])]; reSheet("#sheetBody", ciHTML()); break;
     case "ci-flag-clear": ci.flags = []; reSheet("#sheetBody", ciHTML()); break;
     case "ci-go": startWorkout(v); break;
@@ -1828,6 +1883,12 @@ document.addEventListener("click", (ev) => {
     case "sync-now": Sync.syncNow().then(() => { keepScroll(render); toast(Sync.status.state === "ok" ? "Synced" : `Couldn't sync. ${errHint({ message: Sync.status.error })}`); }); break;
     case "sync-key": keySheet(); break;
     case "sync-join": joinSheet(); break;
+    case "wel-next": wel = Math.min(2, wel + 1); render(); scrollTo(0, 0); break;
+    case "wel-back": wel = Math.max(0, wel - 1); render(); scrollTo(0, 0); break;
+    case "wel-done": D.settings.welcomed = true; save(); wel = 0; navDir = "next"; route(); break;
+    case "wel-bar": D.settings.bar = +v; save(); keepScroll(render); break;
+    case "wel-plate": { const p = +v, has = D.settings.plates.includes(p); if (has && D.settings.plates.length === 1) { toast("Keep at least one plate size"); break; }
+      D.settings.plates = has ? D.settings.plates.filter((q) => q !== p) : [...D.settings.plates, p].sort((x, y) => y - x); save(); keepScroll(render); break; }
     case "sync-join-go": { const k = $("#joinKey").value.trim(); if (k.length < 32) { toast("That key looks too short"); break; } D.settings.syncKey = k; save(true); closeSheet(); Sync.syncNow().then(() => { render(); toast(Sync.status.state === "ok" ? "Connected and synced" : `Couldn't connect. ${errHint({ message: Sync.status.error })}`); }); break; }
     case "push-on": enablePush(); break;
     case "widget-copy": copyWidget(); break;

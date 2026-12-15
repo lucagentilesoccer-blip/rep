@@ -458,7 +458,7 @@ button, .tabs, .chip, .btn, .tick { -webkit-user-select: none; user-select: none
 /* ── polish ─────────────────────────────────────────── */
 /* everything you can press answers back */
 .r, .mrow, .check, .installcue, .coachline { transition: background-color .18s var(--ease); }
-.r:active, .mrow:active, .check:active, .installcue:active, a.coachline:active { background-color: rgba(255, 255, 255, .06); }
+.r:active, .mrow:active, .check:active, .installcue:active, .coachline:active { background-color: rgba(255, 255, 255, .06); }
 .chip, .stat, .orb, .ex-foot button, .sslink, .mini-btn, .timer-btn, .stepper button, .rest button, .seg button, .switch { transition: transform .2s var(--spring), background .2s, color .2s; }
 .chip:active, .stat:active, .orb:active, .ex-foot button:active, .sslink:active, .mini-btn:active, .timer-btn:active, .stepper button:active, .rest button:active, .tick:active { transform: scale(.94); }
 /* the toast sits under the workout bar instead of on top of it */
@@ -1022,10 +1022,10 @@ body.enter #app > .fcast { animation: arrive 1s var(--out) both .95s; }
 .minirings { margin: 4px 0 18px; }
 /* ── v8 feel: presses snap in fast and spring back out ── */
 html { touch-action: manipulation; }
-.btn, .chip, .orb, .r, .mrow, .check, .seg button, .tok, .mring, .rcell, .ebank, .gw, .gr, .wchip, .more, .sctabs a, .fcast, a.coachline, .stepper button, .reff button {
+.btn, .chip, .orb, .r, .mrow, .check, .seg button, .tok, .mring, .rcell, .ebank, .gw, .gr, .wchip, .more, .sctabs a, .fcast, .coachline, .stepper button, .reff button {
   transition: transform .42s var(--spring), background-color .25s var(--ease), color .25s var(--ease), opacity .25s var(--ease); }
-.btn:active, .chip:active, .orb:active, .r:active, .mrow:active, .check:active, .seg button:active, .tok:active, .mring:active, .rcell:active, .ebank:active, .gw:active, .gr:active, .wchip:active, .more:active, .sctabs a:active, .fcast:active, a.coachline:active, .stepper button:active, .reff button:active { transition-duration: .08s; }
-.r:active, .mrow:active, .check:active, a.coachline:active { transform: scale(.985); }
+.btn:active, .chip:active, .orb:active, .r:active, .mrow:active, .check:active, .seg button:active, .tok:active, .mring:active, .rcell:active, .ebank:active, .gw:active, .gr:active, .wchip:active, .more:active, .sctabs a:active, .fcast:active, .coachline:active, .stepper button:active, .reff button:active { transition-duration: .08s; }
+.r:active, .mrow:active, .check:active, .coachline:active { transform: scale(.985); }
 .seg button:active, .sctabs a:active { transform: scale(.95); }
 .okline { display: flex; gap: 10px; align-items: center; margin: 0 4px 10px; font-size: 14px; color: var(--fog); }
 /* ── v8 Atlas: a headline, the four scores, then cards that lead with a number ── */
@@ -1382,3 +1382,33 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .ex.now .wchip { padding: 0 10px; border-radius: 12px; }
 .ex.now .wchip b { font-size: 15px; }
 .ex.now .wchip span { font-size: 12px; }
+
+/* ── no cloud sync yet: no chat box on the Atlas tab (quick answers still work) ── */
+body.nosync #dock { display: none !important; }
+body[data-view=coach].nosync #app { padding-bottom: calc(var(--sab) + 120px); }
+body[data-view=coach].nosync::after { height: calc(var(--sab) + 110px); }
+
+/* ── first open: three short steps ── */
+.welhero { position: relative; height: 128px; display: grid; place-items: center; margin: 8px 0 4px; }
+.welhero::before { content: ""; position: absolute; left: 6%; right: 6%; height: 10px; border-radius: 5px; background: linear-gradient(#e9e6df, #9aa3b5); opacity: .55; } /* the bar the plates sit on */
+.welhero .pgs { position: relative; transform: scale(2.2); gap: 2px; }
+.welpts { margin: 18px 4px 0; }
+.welpts p { display: grid; gap: 2px; margin: 0 0 14px; }
+.welpts b { font-weight: 650; font-size: 17px; }
+.welpts span { color: var(--fog); font-size: 15px; }
+.welh { margin: 8px 4px 6px; }
+.welsub { margin: 0 4px 4px; font-size: 15px; }
+.welnote { margin: 14px 4px; }
+.weldots { display: flex; justify-content: center; gap: 6px; margin: 28px 0 14px; }
+.weldots i { width: 6px; height: 6px; border-radius: 3px; background: var(--fog); opacity: .4; transition: width .3s var(--ease), opacity .3s; }
+.weldots i.on { width: 20px; opacity: 1; background: var(--chalk); }
+.welplates { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 4px 6px; }
+.welplates .pg { position: relative; width: 44px; border-radius: 8px; font-size: 14px; transition: opacity .2s, filter .2s, transform .2s var(--spring); }
+.welplates .pg::before { content: ""; position: absolute; inset: -8px -4px; } /* 44px tap area even on the small plates */
+.welplates .pg.p45 { height: 72px; } .welplates .pg.p35 { height: 64px; } .welplates .pg.p25 { height: 56px; }
+.welplates .pg.p10 { height: 48px; } .welplates .pg.p5 { height: 42px; width: 40px; } .welplates .pg.p2 { height: 36px; width: 36px; font-size: 12px; }
+.welplates .pg[aria-pressed="false"] { opacity: .25; filter: grayscale(.7); }
+.welplates .pg:active { transform: scale(.94); }
+body[data-view=welcome] .top { align-items: center; min-height: 44px; }
+body[data-view=welcome] .top .link { margin: 0 0 0 auto; }
+button.coachline { width: 100%; text-align: left; }

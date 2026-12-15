@@ -176,7 +176,8 @@ export function energy(date = iso(), now = Date.now()) {
     return clamp(Math.round(base - trained), 3, 100);
   };
   const curve = []; for (let t = wake; t <= bed; t += H / 2) curve.push({ t, v: at(t), past: t <= now });
-  return { now: at(Math.min(now, bed)), start, wake, bed, curve, atBed: at(bed), nowT: now };
+  // known: false until there's a recovery score to start from (a check-in or Watch data), so screens show a dash, not a made-up 70
+  return { now: at(Math.min(now, bed)), start, wake, bed, curve, atBed: at(bed), nowT: now, known: !!rec };
 }
 export function scoreHistory(kind, days = 14, date = iso()) {
   return Array.from({ length: days }, (_, i) => {

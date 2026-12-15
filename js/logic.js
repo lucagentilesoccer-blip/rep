@@ -16,9 +16,9 @@ export function cycleInfo(date = iso()) {
   return { week: idx + 1, of: P.cycle.length, phase: P.cycle[idx], round: Math.floor(wk / P.cycle.length) + 1, all: P.cycle };
 }
 export const PHASE = {
-  ramp: { label: "Ramp", note: "2 sets, 3-4 reps in reserve" },
+  ramp: { label: "Ramp", note: "Easing in: 2 sets each, stop with 3 or 4 reps still in the tank" },
   build: { label: "Build", note: "Full sets, push the top of the range" },
-  deload: { label: "Deload", note: "Half the sets, same weights" },
+  deload: { label: "Deload", note: "Lighter week: half the sets, same weights" },
 };
 
 // ── today ────────────────────────────────────────────
@@ -288,7 +288,7 @@ export function insights(date = iso()) {
   const L = lifts();
   const ck = get().checkins.slice(-30);
   if (!L.length) {
-    out.push({ tone: "info", t: "Log a few workouts", d: "The coach looks for PRs, stalls, soreness trends and gaps once you have 2-3 sessions." });
+    out.push({ tone: "info", t: "Log a few workouts", d: "Atlas looks for PRs, stalls, soreness trends and gaps once you have 2 or 3 workouts." });
   }
   // gap / restart
   const last = L.length ? L[L.length - 1].date : null;
