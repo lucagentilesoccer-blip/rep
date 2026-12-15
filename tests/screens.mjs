@@ -46,7 +46,8 @@ await shot("workout-start", false);
 // Log a few sets the way he would: one tap on the dock, pick a weight if asked, skip the rest.
 for (let i = 0; i < 6; i++) {
   if (!(await tap('#logdock [data-act=log-next]'))) break;
-  if (await tap('.sheet [data-act=dial-ok]')) await tap('#logdock [data-act=log-next]');
+  // a new lift asks for a weight, then reps, before the set logs
+  for (let k = 0; k < 2 && (await tap('.sheet [data-act=dial-ok]')); k++) await tap('#logdock [data-act=log-next]');
   if (i === 0) await shot("rest-timer", false);
   await tap('#rest [data-act=rest-skip]');
   if (i === 1) await shot("workout-mid", false);

@@ -18,6 +18,8 @@ body { margin: 0; color: var(--chalk); font: 400 16px/1.45 var(--font); font-str
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; }
 a { color: inherit; text-decoration: none; }
+/* read by VoiceOver, never seen */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--chalk); outline-offset: 3px; border-radius: 12px; }
 p { margin: 0; }
 
@@ -463,6 +465,9 @@ button, .tabs, .chip, .btn, .tick { -webkit-user-select: none; user-select: none
 .chip:active, .stat:active, .orb:active, .ex-foot button:active, .sslink:active, .mini-btn:active, .timer-btn:active, .stepper button:active, .rest button:active, .tick:active { transform: scale(.94); }
 /* the toast sits under the workout bar instead of on top of it */
 body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
+/* mid-set it rises 12px from just above the rest card or the log button (bottom set in toast()), and leaves faster than it came */
+body[data-view=workout] .toast.low { top: auto; transform: translate(-50%, 12px); transition: transform .15s var(--ease), opacity .15s var(--ease), visibility 0s .15s; }
+body[data-view=workout] .toast.low.on { transform: translate(-50%, 0); transition: transform .4s var(--spring), opacity .2s var(--ease); }
 .hint { font-size: 13.5px; color: var(--fog); margin: 12px 0 0 29px; }
 .ex-foot { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .ex-foot::-webkit-scrollbar { display: none; }
@@ -473,7 +478,8 @@ body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
 .toast { opacity: 0; visibility: hidden; transition: transform .45s var(--spring), opacity .25s var(--ease), visibility 0s .45s; }
 .toast.on { opacity: 1; visibility: visible; transition: transform .45s var(--spring), opacity .2s var(--ease); }
 /* The toast sits over the date line: a darker fill keeps its words readable over whatever is behind. */
-.toast { background: rgba(14, 19, 38, .92); }
+/* left: 50% caps a fixed box at half the screen, so size it to its words instead */
+.toast { background: rgba(14, 19, 38, .92); text-wrap: balance; width: max-content; max-width: calc(100vw - 32px); }
 /* background refreshes swap content in place: no regrowing bars, retracing charts or redrawn ticks */
 #app.still .meter i, #app.still .loadbars i, #app.still .track .fill, #app.still .bodymap .mu, #app.still .fig .line,
 #app.still .set.done:not(.pop) .tick path, #app.still .check .box path { animation: none !important; }
@@ -813,10 +819,10 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 @keyframes tokpop { 0% { transform: scale(.82); } 55% { transform: scale(1.1); } }
 @keyframes ring { from { opacity: .8; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
 /* exercise done: it folds away and the next one rises into place */
-.ex.now.leaving { animation: leave .38s var(--ease) forwards; }
-@keyframes leave { to { opacity: 0; transform: translateY(-14px) scale(.98); filter: blur(3px); } }
-.ex.now.arrive { animation: arrive2 .6s var(--out) both; }
-.ex.now.arrive .toks .tok { animation: arrive2 .5s var(--out) both; animation-delay: calc(.15s + var(--k) * 45ms); }
+.ex.now.leaving { animation: leave .18s var(--ease) forwards; }
+@keyframes leave { to { opacity: 0; transform: translateY(-12px); filter: blur(4px); } }
+.ex.now.arrive { animation: arrive2 .36s var(--out) both; }
+.ex.now.arrive .toks .tok { animation: arrive2 .36s var(--out) both; animation-delay: calc(.08s + var(--k) * 30ms); }
 @keyframes arrive2 { from { opacity: 0; transform: translateY(18px); } }
 /* the log button */
 .logbtn .lk small { display: block; font-size: 12.5px; font-weight: 600; opacity: .64; margin-top: 1px; text-align: left; }
@@ -1223,6 +1229,8 @@ details.alt summary::-webkit-details-marker { display: none; }
 .liftcard .meta { font-size: 15px; }
 .liftcard .lifts { margin: 18px 0 18px; gap: 6px; border: 0; }
 .liftcard .lifts li, .liftcard .lifts li:nth-child(odd) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; margin: 0; padding: 13px 14px; min-height: 54px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, .045); }
+.liftcard .lifts li[data-act] { cursor: pointer; transition: transform .42s var(--spring), background-color .25s var(--ease); }
+.liftcard .lifts li[data-act]:active { transform: scale(.985); transition-duration: .08s; }
 .liftcard .lifts .nm { white-space: normal; overflow: visible; text-overflow: clip; font-size: 16.5px; line-height: 1.25; }
 .liftcard .lifts .wt { font-size: 18px; white-space: nowrap; }
 .liftcard .lifts .sc { font-size: 14px; min-width: 58px; }
@@ -1288,8 +1296,8 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }
 /* ── screen pass (Dec 2026): tap targets of 44px and a 12px text floor ── */
 /* Text links in section headers keep their look but get a 44px tall hit area. */
-[data-act=body-all], [data-act=load-log]:not(.nrow), [data-act=weigh], [data-act=recap], [data-act=bd-new] { position: relative; }
-[data-act=body-all]::before, [data-act=load-log]:not(.nrow)::before, [data-act=weigh]::before, [data-act=recap]::before, [data-act=bd-new]::before { content: ""; position: absolute; inset: -12px -10px; }
+[data-act=body-all], [data-act=load-log]:not(.nrow), [data-act=weigh], [data-act=recap], [data-act=bd-new], [data-act=rest-use] { position: relative; }
+[data-act=body-all]::before, [data-act=load-log]:not(.nrow)::before, [data-act=weigh]::before, [data-act=recap]::before, [data-act=bd-new]::before, [data-act=rest-use]::before { content: ""; position: absolute; inset: -12px -10px; }
 /* Segmented switches and round header buttons reach 44px. */
 .seg button { min-height: 44px; }
 .sec.big .orb.sm { width: 44px; height: 44px; }

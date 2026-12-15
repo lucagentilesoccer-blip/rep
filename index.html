@@ -24,6 +24,7 @@ try { const f = JSON.parse(localStorage.getItem("rep.field") || "null"); if (f) 
 <div class="rest glass" id="rest" role="timer" aria-live="off">
   <button class="rgrip" data-act="rest-mini" aria-label="Make the timer smaller or bigger"><i></i></button>
   <div class="rhead"><span class="rkind" id="restKind">Rest</span><span class="lab" id="restLab">Rest</span></div>
+  <span class="vh" id="restSay" role="status"></span>
   <div class="rbody">
     <div class="clockring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="4"/><circle id="restArc" cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="0"/></svg><div class="t plate" id="restT">0:00</div></div>
     <div class="rctl">
