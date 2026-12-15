@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.17.0";
+const VERSION = "8.17.1";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -981,6 +981,8 @@ function miniRings(date = iso()) {
 // 14 days as bars
 function histBars(kind, color) {
   const h = B.scoreHistory(kind, 14), mx = 100, today = iso();
+  // no scores yet: say so instead of drawing an empty box over a row of day letters
+  if (!h.some((d) => d.v != null)) return `<p class="fog sm">Your last two weeks show here once there's a score.</p>`;
   return `<div class="hbars" role="img" aria-label="Last 14 days">${h.map((d, i) => `<span class="${d.date === today ? "today" : ""}"><i style="height:${d.v == null ? 0 : Math.max(4, d.v)}%;background:${d.v == null ? "transparent" : color};--k:${i}"></i><em>${d.v ?? ""}</em><small>${"SMTWTFS"[parse(d.date).getDay()]}</small></span>`).join("")}</div>`;
 }
 const STAGE = { a: ["Awake", "var(--steady)"], r: ["REM", "#7fd3ff"], c: ["Core", "var(--dusk)"], d: ["Deep", "#4b47c9"] };
@@ -1057,7 +1059,7 @@ VIEWS.body = () => {
       ? `<button class="mrow" data-act="muscle" data-v="${m}"><span>${esc(B.MUSCLES[m])}<br><span class="xs fog">${v.last ? `Trained ${ago(v.last)}` : "Not trained in 4 days"}</span></span><span class="meter"><i style="width:${v.pct}%;background:${COL[toneOf(v.pct)]};animation-delay:${k * 40}ms"></i></span><span class="num sm" style="text-align:right">${v.pct}%</span></button>`
       : `<button class="mrow" data-act="muscle" data-v="${m}"><span>${esc(B.MUSCLES[m])}</span><span class="meter"><i style="width:${Math.min(100, (v.n / 16) * 100)}%;background:var(--chalk);animation-delay:${k * 40}ms"></i></span><span class="num sm" style="text-align:right">${Math.round(v.n)}</span></button>`).join("")}</div>
     <div class="sec">Training load, last 4 weeks<button data-act="load-log">Log a session</button></div>
-    <div class="pad"><div class="loadbars" aria-label="Daily training load">${series.map((s, i) => `<i class="${i === series.length - 1 ? "today" : s.v ? "on" : ""}" style="height:${(s.v / mx) * 100}%;animation-delay:${i * 18}ms" title="${s.date}"></i>`).join("")}</div>
+    <div class="pad">${series.some((s) => s.v) ? `<div class="loadbars" aria-label="Daily training load">${series.map((s, i) => `<i class="${i === series.length - 1 ? "today" : s.v ? "on" : ""}" style="height:${(s.v / mx) * 100}%;animation-delay:${i * 18}ms" title="${s.date}"></i>`).join("")}</div>` : ""}
     <p class="sm fog" style="margin-top:12px">${ac ? `This week is <b style="color:var(--chalk)">${ac.ratio.toFixed(2)}×</b> your 4-week average. ${ac.ratio > 1.5 ? "That's a spike, so ease off for a few days." : ac.ratio < 0.8 ? "Lighter than usual." : "Right in the safe zone of 0.8 to 1.3."}` : "Log lifts and practices to see your load."}</p></div>
     <div class="sec">Apple Health</div>${healthBlock()}`;
 };

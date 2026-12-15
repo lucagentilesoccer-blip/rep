@@ -4,3 +4,6 @@ atlas/*.log*
 atlas/notebook.json
 tests/shots/
 node_modules/
+
+# Impeccable: each machine keeps its own hook consent
+.impeccable/config.local.json
