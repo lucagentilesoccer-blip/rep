@@ -1382,3 +1382,26 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .ex.now .wchip { padding: 0 10px; border-radius: 12px; }
 .ex.now .wchip b { font-size: 15px; }
 .ex.now .wchip span { font-size: 12px; }
+
+/* Atlas: when today's read was written, and "What I remember" */
+.brief .nk .when { margin-left: auto; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+.mem { padding: 6px; display: grid; gap: 2px; }
+.mfact { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 12px; border-radius: 18px; text-align: left; transition: background-color .18s; }
+.mfact:active { background: rgba(255, 255, 255, .07); }
+.mfact .t { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.3; text-wrap: pretty; }
+.mfact .s { display: block; font-size: 13px; color: var(--fog); margin-top: 2px; }
+.mfact .chev { color: var(--dim); flex: none; }
+/* how sure Atlas is: three rising bars, like signal strength; things you told it are chalk, things it noticed are iron */
+.pips { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
+.pips i { width: 4px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
+.pips i:nth-child(1) { height: 6px; } .pips i:nth-child(2) { height: 10px; } .pips i:nth-child(3) { height: 14px; }
+.pips i.on { background: var(--iron); }
+.mfact.told .pips i.on { background: var(--chalk); }
+.mline { padding: 10px 12px; font-size: 14.5px; line-height: 1.4; color: var(--fog); }
+.mline b { color: var(--chalk); font-weight: 650; margin-right: 4px; }
+.mline b.hit { color: var(--fresh); } .mline b.miss { color: var(--steady); }
+.mline .s { display: block; font-size: 13px; color: var(--dim); margin-top: 2px; }
+.mline .plate { color: var(--chalk); }
+.mall { min-height: 44px; padding: 0 12px; text-align: left; font-size: 14px; font-weight: 600; color: var(--chalk); }
+.memempty { padding: 10px 12px 12px; font-size: 15px; line-height: 1.45; color: var(--fog); text-wrap: pretty; }
+.memsure { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--fog); }

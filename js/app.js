@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.12.0";
+const VERSION = "8.13.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -223,7 +223,7 @@ VIEWS.today = () => {
   const S = day.lift ? P.sessions[day.lift] : null;
   x += miniRings(date); // the four scores up top, small; each opens its own page
   // Atlas, in one line: just the headline of today's read; the rest lives on the Atlas tab
-  { const an = atlasNote("today"), [lead] = leadSplit(an ? an.body : atlasLine(r)); x += `<a class="coachline top" href="#coach" aria-label="Atlas: ${esc(lead)}"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(lead)}</p><span class="chev">${I.chev}</span></a>`; }
+  { const [lead] = leadSplit(todayRead(r).text); x += `<a class="coachline top" href="#coach" aria-label="Atlas: ${esc(lead)}"><span class="breath" aria-hidden="true"></span><p><span class="who">Atlas</span>${esc(lead)}</p><span class="chev">${I.chev}</span></a>`; }
   const ctx = { phase: `${L.PHASE[cyc.phase].label} week, ${cyc.week} of ${cyc.of}`, w: S?.kind === "lift" ? L.buildWorkout(day.lift, { date, full: s.fullDay, ready: r?.score }) : null };
   x += timelineHTML(date, ctx);
 
@@ -1222,15 +1222,35 @@ function suggestions() {
   else out.push("Something feels tight");
   if (tmr) out.push("Game tomorrow. What should I do tonight?");
   if (h >= 19) out.push("How was my week?"); else out.push("Should I train hard today?");
-  out.push("Log a set for me", "Why these weights?", "What have you learned about me?");
+  out.push("Log a set for me", "Why these weights?", "What do you remember about me?");
   return [...new Set(out)].slice(0, 6);
 }
 const atlas = { seen: null, pending: [], poll: null, more: false, sending: false };
 const workerOnline = () => !!atlas.seen && Date.now() - new Date(atlas.seen).getTime() < 90e3;
-// newest note Atlas (or Claude) left for a screen, if it's from the last day and a half
+// newest note Atlas (or Claude) left for a screen. Notes about the day itself (today's read, lift cues, cards) only count
+// on the day they were written, so yesterday's "push the incline" never shows up this morning; the rest last a day and a half.
+const DAILY_NOTES = new Set(["today", "lift", "cards"]);
 function atlasNote(topic) {
   const n = (get().notes || []).filter((q) => q.topic === topic).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
-  return n && Date.now() - new Date(n.at).getTime() < 36 * 3600e3 ? n : null;
+  if (!n) return null;
+  return DAILY_NOTES.has(topic) ? (iso(new Date(n.at)) === iso() ? n : null) : Date.now() - new Date(n.at).getTime() < 36 * 3600e3 ? n : null;
+}
+// Atlas's debrief of a finished workout: { id, title, date, text }, written on your PC a minute or two after it syncs
+function atlasDebrief(date = iso()) {
+  for (const n of (get().notes || []).filter((q) => q.topic === "debrief").sort((a, b) => (a.at < b.at ? 1 : -1))) {
+    try { const j = JSON.parse(n.body); if (j?.date === date && j.text) return { ...j, at: n.at }; } catch {}
+  }
+  return null;
+}
+// what Atlas says about today, for the Today pill and the top of the Atlas tab. Once today's lift is logged the morning
+// note is out of date: the debrief takes its place, or the app's own line until the debrief arrives.
+function todayRead(r) {
+  const d = iso(), lift = get().sessions.filter((q) => q.date === d && q.kind === "lift").sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))[0];
+  const db = lift ? atlasDebrief(d) : null;
+  if (db) return { k: `After ${db.title || "your workout"}`, text: db.text, at: db.at };
+  const n = atlasNote("today");
+  if (n && !(lift?.endedAt && new Date(n.at).getTime() < lift.endedAt)) return { k: "Today's read", text: n.body, at: n.at };
+  return { k: "Today's read", text: atlasLine(r), at: null };
 }
 // Atlas on Health and Progress: one sentence, like Today's pill, so the rings and numbers lead. The full note is on the Atlas tab.
 const atlasStrip = (topic) => { const n = atlasNote(topic); if (!n) return ""; const [lead, rest] = leadSplit(n.body); return `<a class="coachline small" href="#coach" aria-label="Atlas: ${esc(lead)}${rest ? ". Full note on the Atlas tab" : ""}"><span class="breath" aria-hidden="true"></span><p><b>Atlas</b> ${esc(lead)}</p>${rest ? `<span class="chev" aria-hidden="true">${I.chev}</span>` : ""}</a>`; };
@@ -1266,7 +1286,7 @@ const timeLabel = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", m
 function threadMsgs() { const cut = get().atlasCleared || 0; return (get().atlas || []).filter((m) => typeof m.id !== "number" || m.id > cut); }
 function threadHTML() {
   const msgs = threadMsgs();
-  if (!msgs.length) return `<div class="atempty"><p>Ask me anything about your training. I can see your plan, your lifts, check-ins, Watch data and your About me, and I can change today's workout or log sets when you ask.</p>
+  if (!msgs.length) return `<div class="atempty"><p>Ask me anything about your training. I can see your plan, your lifts, check-ins and Watch data, I remember what you tell me, and I can change today's workout or log sets when you ask.</p>
     <div class="askgrid">${suggestions().slice(0, 4).map((q) => `<button class="glass" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
   const last = msgs[msgs.length - 1], waiting = last.role === "user" && last.status !== "error";
   let out = "", lastDay = "";
@@ -1313,12 +1333,71 @@ const daysBetweenIso = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 const addDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() + n); return iso(x); };
 // Atlas's cards from your PC: a JSON list of { stat, unit, t, d, tone }
 function atlasCards() { const n = atlasNote("cards"); if (!n) return []; try { const a = JSON.parse(n.body); return Array.isArray(a) ? a.filter((c) => c && c.t).slice(0, 4) : []; } catch { return []; } }
+// ── What Atlas remembers ──
+// The notebook on your PC comes over as a "memory" note (js/sync.js keeps the newest). You can see what Atlas believes
+// about you, how sure it is and why, and forget anything that's wrong. Forgetting and "tell Atlas" go to your PC as chat
+// messages with a command, so they work the same way whether the PC is on now or later.
+const CONF = { told: [3, "You told me"], high: [3, "Sure of this"], medium: [2, "Fairly sure"], low: [1, "A hunch so far"] };
+function memory() {
+  const D = get(), m = D.atlasMemory || {}, gone = new Set(D.atlasForgot || []);
+  const facts = (m.facts || []).filter((f) => f?.t && !gone.has(f.id));
+  // things you just told Atlas show right away, until the PC has added them to its notes
+  const told = (D.atlasTold || []).filter((x) => Date.now() - x.at < 3 * 864e5 && !facts.some((f) => f.t === x.t)).map((x) => ({ t: x.t, conf: "told", pending: true }));
+  const order = { told: 0, high: 1, medium: 2, low: 3 };
+  return { has: !!D.atlasMemory, facts: [...told, ...facts.sort((a, b) => (order[a.conf] ?? 4) - (order[b.conf] ?? 4))], follow: (m.follow || []).filter((f) => f.due >= addDays(iso(), -2)), graded: m.graded || [], bets: m.bets || [], chats: m.chats || [] };
+}
+const pips = (n) => `<span class="pips" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+const shortDay = (d) => fmt(d, { month: "short", day: "numeric" });
+function factSub(f) {
+  if (f.pending) return "Saving to Atlas's notes";
+  const [, sure] = CONF[f.conf] || CONF.low;
+  return f.conf === "told" ? sure : `${sure}${f.since ? `, since ${shortDay(f.since)}` : ""}`;
+}
+const factRow = (f, i) => `<button class="mfact ${f.conf === "told" ? "told" : ""}" data-act="atlas-fact" data-v="${i}" aria-label="${esc(`${f.t}. ${factSub(f)}`)}">${pips((CONF[f.conf] || CONF.low)[0])}<span class="grow"><span class="t">${esc(f.t)}</span><span class="s">${esc(factSub(f))}</span></span><span class="chev" aria-hidden="true">${I.chev}</span></button>`;
+function memoryHTML() {
+  const M = memory(), right = M.graded.filter((g) => g.hit).length, fu = M.follow[0];
+  atlas.facts = M.facts;
+  const head = `<div class="sec"><span>What I remember${M.facts.length ? ` <span class="cnt">${M.facts.length}</span>` : ""}</span><button data-act="atlas-tell">Tell me something</button></div>`;
+  if (!M.facts.length) return `${head}<div class="mem glass"><p class="memempty">I'm still getting to know you. As you train I'll keep what I learn here, so you can see it and correct me. Tell me anything I should keep in mind, like an injury, a goal or a busy week.</p></div>`;
+  const lines = [
+    fu ? `<p class="mline"><b>${esc(fu.due <= iso() ? "I'll ask today" : `I'll ask ${fmt(fu.due, { weekday: "long" })}`)}</b> ${esc(fu.t)}</p>` : "",
+    M.graded.length >= 2 ? `<p class="mline"><b>My calls</b> <span class="plate">${right}</span> of <span class="plate">${M.graded.length}</span> recent predictions came true</p>` : "",
+  ].join("");
+  const more = M.facts.length > 4 || M.chats.length || M.bets.length;
+  return `${head}<div class="mem glass">${M.facts.slice(0, 4).map(factRow).join("")}${lines}${more ? `<button class="mall" data-act="atlas-memory">See everything I remember</button>` : ""}</div>`;
+}
+function memorySheet() {
+  const M = memory(); atlas.facts = M.facts;
+  const sec = (t, body) => (body ? `<div class="sec">${t}</div>${body}` : "");
+  sheet(`<h2 style="font-size:28px;margin-bottom:4px">What I remember</h2><p class="fog sm">Tap anything that's wrong and I'll forget it.</p>
+    ${sec("About you", M.facts.length ? `<div class="mem glass">${M.facts.map(factRow).join("")}</div>` : "")}
+    ${sec("I'll check in about", M.follow.length ? `<div class="mem glass">${M.follow.map((f) => `<p class="mline"><b>${esc(fmt(f.due, { weekday: "short", month: "short", day: "numeric" }))}</b> ${esc(f.t)}</p>`).join("")}</div>` : "")}
+    ${sec("What I expect this week", M.bets.length ? `<div class="mem glass">${M.bets.map((b) => `<p class="mline">${esc(b.t)}</p>`).join("")}</div>` : "")}
+    ${sec("How my calls went", M.graded.length ? `<div class="mem glass">${M.graded.slice().reverse().map((g) => `<p class="mline"><b class="${g.hit ? "hit" : "miss"}">${g.hit ? "Right" : "Wrong"}</b> ${esc(g.t)}${g.result ? `<span class="s">${esc(g.result)}</span>` : ""}</p>`).join("")}</div>` : "")}
+    ${sec("We talked about", M.chats.length ? `<div class="mem glass">${M.chats.slice().reverse().map((c) => `<p class="mline"><b>${esc(shortDay(c.date))}</b> ${esc(c.gist)}</p>`).join("")}</div>` : "")}
+    <div class="stack" style="margin-top:20px"><button class="btn chalk block" data-act="atlas-tell">Tell me something to remember</button><button class="btn ghost block" data-act="close">Close</button></div>`);
+}
+function factSheet(i) {
+  const f = atlas.facts?.[i]; if (!f) return;
+  const told = f.conf === "told";
+  sheet(`<div class="nk">${told ? "You told me" : "Something I noticed"}</div><h2 style="font-size:26px;margin:2px 0 12px;text-wrap:pretty">${esc(f.t)}</h2>
+    ${f.ev ? `<p class="fog" style="line-height:1.45">${esc(f.ev)}</p>` : ""}
+    ${told ? "" : `<p class="memsure">${pips((CONF[f.conf] || CONF.low)[0])}${esc(factSub(f))}</p>`}
+    <p class="fog sm" style="margin-top:14px">${told ? "I take this into account in every answer and every workout I shape." : "I'll keep checking this against your workouts and drop it if it stops holding."} If it's wrong, I'll forget it.</p>
+    <div class="stack" style="margin-top:18px"><button class="btn chalk block" data-act="atlas-forget" data-v="${i}">Forget this</button><button class="btn ghost block" data-act="close">Keep it</button></div>`);
+}
+function tellSheet() {
+  sheet(`<h2 style="font-size:28px">Tell Atlas something to remember</h2><p class="fog sm" style="margin:6px 0 14px">Like an injury, a goal or a change in your schedule. It shapes my advice from now on, and you can remove it any time.</p>
+    <textarea id="memIn" rows="3" maxlength="200" placeholder="Games are on Saturdays, so keep Fridays light"></textarea>
+    <div class="stack" style="margin-top:16px"><button class="btn chalk block" data-act="atlas-tell-save">Remember this</button><button class="btn ghost block" data-act="close">Cancel</button></div>`);
+  setTimeout(() => $("#memIn")?.focus(), 250);
+}
 // first sentence big, the rest quiet: never a wall of text
 function leadSplit(t) { const m = String(t).match(/^(.+?[.!?])\s+(.+)$/s); return m ? [m[1], m[2]] : [String(t), ""]; }
 VIEWS.coach = () => {
   const r = B.readiness(), ins = L.insights(iso());
   const wk = (get().notes || []).filter((n) => n.topic === "week" && Date.now() - new Date(n.at).getTime() < 7 * 864e5).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
-  const today = atlasNote("today"), topical = ["body", "progress"].map(atlasNote).filter(Boolean);
+  const topical = ["body", "progress"].map(atlasNote).filter(Boolean), seen = new Set();
   // cards you swipe through: the weekly check-in, Atlas's notes, then what the app spotted in your data
   const cards = [
     ...(wk ? [{ tone: "fresh", t: "Your week", d: wk.body, k: "week" }] : []),
@@ -1327,14 +1406,16 @@ VIEWS.coach = () => {
     ...scoreInsights(),
     ...topical.map((n) => ({ tone: "fresh", t: n.topic === "body" ? "Recovery" : "Progress", d: n.body })),
     ...ins.map((n) => ({ tone: n.tone, t: n.t, d: n.d })),
-  ].slice(0, 8);
-  const [lead, restTxt] = leadSplit(today ? today.body : atlasLine(r)), S = scoresNow();
+  ].filter((c) => { const k = String(c.t).toLowerCase().replace(/[^a-z]/g, ""); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+  const tr = todayRead(r), [lead, restTxt] = leadSplit(tr.text), S = scoresNow();
+  const preview = (d) => String(d || "").replace(/\*\*/g, "").replace(/^\s*[-•]\s+/gm, "").replace(/\s*\n+\s*/g, " ");
   atlas.cards = cards;
   const thinking = threadMsgs().slice(-1)[0]?.role === "user";
   return `<header class="athead"><span class="orbig ${thinking && workerOnline() ? "thinking" : ""}" aria-hidden="true"></span><div class="grow"><h1>Atlas</h1><div class="atstat" id="atStat">${atlasStatus()}</div></div>${threadMsgs().length ? `<button class="orb glass" data-act="atlas-new" aria-label="New chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ""}</header>
-    <section class="brief"><div class="nk">Today's read</div>${restTxt ? `<details class="leadmore"><summary><p class="lead">${esc(lead)}</p><span class="more2">More</span></summary><p class="rest">${esc(restTxt)}</p></details>` : `<p class="lead">${esc(lead)}</p>`}
+    <section class="brief"><div class="nk">${esc(tr.k)}${tr.at ? `<span class="when">${timeLabel(tr.at)}</span>` : ""}</div>${restTxt ? `<details class="leadmore"><summary><p class="lead">${esc(lead)}</p><span class="more2">More</span></summary><p class="rest">${esc(restTxt)}</p></details>` : `<p class="lead">${esc(lead)}</p>`}
       <div class="bscores">${[["sleep", "Sleep", S.sleep?.score, SC.sleep], ["recovery", "Recovery", S.rec?.score, recCol(S.rec)], ["strain", "Strain", S.strain.pct, SC.strain], ["energy", "Energy", S.energy.now, SC.energy]].map(([k, n, v, c]) => `<a href="#score/${k}" style="--rc:${c}"><i></i>${n}<b class="plate">${v ?? "–"}</b></a>`).join("")}</div></section>
-    ${cards.length ? `<div class="sec">Noticing <span class="cnt">${cards.length}</span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""} ${c.stat ? "hasstat" : ""}" data-act="atlas-card" data-v="${k}">${c.stat ? `<span class="istat plate">${esc(c.stat)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</span>` : `<i class="tn" aria-hidden="true"></i>`}<b>${esc(c.t)}</b><p>${esc(String(c.d || "").replace(/\*\*/g, ""))}</p></button>`).join("")}</div>` : ""}
+    ${cards.length ? `<div class="sec"><span>Noticing <span class="cnt">${cards.length}</span></span></div><div class="cards hscroll">${cards.map((c, k) => `<button class="icard glass ${c.tone || ""} ${c.stat ? "hasstat" : ""}" data-act="atlas-card" data-v="${k}">${c.stat ? `<span class="istat plate">${esc(c.stat)}${c.unit ? `<small>${esc(c.unit)}</small>` : ""}</span>` : `<i class="tn" aria-hidden="true"></i>`}<b>${esc(c.t)}</b><p>${esc(preview(c.d))}</p></button>`).join("")}</div>` : ""}
+    ${memoryHTML()}
     <div class="thread" id="thread">${threadHTML()}</div>
     <div class="hscroll suggest">${suggestions().map((q) => `<button class="chip" data-act="atlas-suggest" data-v="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <button class="link" data-act="ask">Open in the Claude app instead</button>`;
@@ -1374,7 +1455,7 @@ function errHint(e) {
   if (/Server said 5\d\d/.test(m)) return "The database is having trouble. Try again in a minute.";
   return "Try again in a moment.";
 }
-async function atlasSendMsg(text) {
+async function atlasSendMsg(text, extra = null) {
   text = (text || "").trim(); if (!text || atlas.sending) return;
   if (!Sync.enabled()) return toast("Turn on cloud sync in Settings to chat with Atlas");
   atlas.sending = true;
@@ -1383,8 +1464,9 @@ async function atlasSendMsg(text) {
   $(".orbig")?.classList.toggle("thinking", workerOnline());
   const inp = $("#atlasIn"); if (inp) { inp.value = ""; inp.style.height = ""; }
   try {
-    const m = await Sync.atlasSend(text, { date: iso(), view, active: !!D.active, at: new Date().toString() });
-    if (!workerOnline()) { const qa = quickAnswer(text); if (qa) await Sync.atlasAnswered(m.id, qa); }
+    const m = await Sync.atlasSend(text, { date: iso(), view, active: !!D.active, at: new Date().toString(), ...(extra || {}) });
+    // a quick answer would be wrong for "forget this" or "remember this": those are for your PC's notebook
+    if (!workerOnline() && !extra?.cmd) { const qa = quickAnswer(text); if (qa) await Sync.atlasAnswered(m.id, qa); }
     await atlasFetch(); atlasPoll();
   } catch (e) { toast(`Couldn't send to Atlas. ${errHint(e)}`); D.atlas = D.atlas.filter((q) => !String(q.id).startsWith("tmp")); if (t) t.innerHTML = threadHTML(); const back = $("#atlasIn"); if (back && !back.value) { back.value = text; back.dispatchEvent(new Event("input")); } }
   atlas.sending = false;
@@ -1815,6 +1897,17 @@ document.addEventListener("click", (ev) => {
     case "atlas-apply": atlasApply(el.dataset.m, +el.dataset.i); break;
     case "atlas-more": atlas.more = !atlas.more; keepScroll(render); break;
     case "atlas-card": { const c = atlas.cards?.[+v]; if (c) sheet(`<div class="nk">${c.k === "week" ? "Weekly check-in" : "Atlas noticed"}</div><h2 style="font-size:28px;margin:2px 0 12px">${esc(c.t)}</h2><div class="mb">${fmtMsg(String(c.d || ""))}</div><div class="stack"><button class="btn chalk block" data-act="atlas-suggest" data-v="${esc(`Tell me more about this: ${c.t}`)}">Ask Atlas about this</button><button class="btn ghost block" data-act="close">Close</button></div>`); break; }
+    case "atlas-memory": memorySheet(); break;
+    case "atlas-fact": factSheet(+v); break;
+    case "atlas-tell": tellSheet(); break;
+    case "atlas-tell-save": { const t = ($("#memIn")?.value || "").trim().replace(/\s+/g, " ").slice(0, 200); if (!t) { $("#memIn")?.focus(); break; }
+      if (!Sync.enabled()) { toast("Turn on cloud sync in Settings so Atlas can keep this"); break; }
+      D.atlasTold = [...(D.atlasTold || []), { t, at: Date.now() }].slice(-10); save(true); closeSheet(); keepScroll(render); atlasSendMsg(`Remember this: ${t}`, { cmd: "remember", t }); break; }
+    case "atlas-forget": { const f = atlas.facts?.[+v]; if (!f) break;
+      if (!f.pending && !Sync.enabled()) { toast("Turn on cloud sync in Settings so Atlas can forget this"); break; }
+      if (f.pending) D.atlasTold = (D.atlasTold || []).filter((x) => x.t !== f.t); else D.atlasForgot = [...(D.atlasForgot || []), f.id].slice(-40);
+      save(true); closeSheet(); keepScroll(render); toast("Forgotten");
+      if (!f.pending) atlasSendMsg(`Forget this: ${f.t}`, { cmd: "forget", id: f.id, t: f.t }); break; }
     case "atlas-new": { const ids = (D.atlas || []).map((m) => m.id).filter((x) => typeof x === "number"); D.atlasCleared = Math.max(D.atlasCleared || 0, ...ids); save(true); keepScroll(render); toast("New chat"); break; }
     case "ask": askClaude(false); break;
     case "ask-copy": askClaude(true); break;

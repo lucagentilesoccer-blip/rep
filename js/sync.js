@@ -72,6 +72,11 @@ export async function syncNow() {
     }
     D.schedule = res?.schedule || [];
     D.notes = res?.notes || [];
+    // what Atlas remembers comes as a "memory" note; keep the newest on this phone, since older notes roll off the list
+    for (const n of D.notes.filter((q) => q.topic === "memory")) {
+      if (D.atlasMemory && D.atlasMemory.at >= n.at) continue;
+      try { D.atlasMemory = { ...JSON.parse(n.body), at: n.at }; } catch {}
+    }
     if (typeof res?.about === "string") D.settings.about = res.about; // your About me lives in your database
     save(true);
     await rpc("rep_push", { p_key: key, p_data: outgoing() });
