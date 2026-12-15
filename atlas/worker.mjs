@@ -277,6 +277,11 @@ async function insights(w, kind) {
   Prefer what you've learned about me (LIFT PROFILES, WHAT MOVES THEIR LIFTING, your notebook) over one-day readings.
   Never reuse a card title or point from WHAT YOU ALREADY TOLD THEM in the last 3 days unless its number changed;
   fewer cards is fine.
+- These four are read together on one morning, so make each point once across today, body, progress and cards:
+  if a card says it, the notes say something else (and the other way round).
+- A problem that keeps coming back (short sleep, a skipped session, a stalled lift) gets one mention a morning at most.
+  If you raised it in the last 3 days, raise it again only with a new, concrete step for tonight or tomorrow, not the
+  same advice reworded. A number moving a little is not new on its own; if there's nothing new to say about it, leave it out.
 - "lift": if there's a lift today, one short cue per exercise on today's list, shown under it during the workout (under 20 words each:
   what to aim for today given last time, effort and readiness, or a form focus). Keys are the exact exercise names. {} if no lift.`;
   const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "...", "cards": [{"stat": "...", "unit": "...", "t": "...", "d": "...", "tone": "..."}], "lift": {"<exercise name>": "<cue>"}}`;
