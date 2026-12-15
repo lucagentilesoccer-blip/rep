@@ -1405,3 +1405,5 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .mall { min-height: 44px; padding: 0 12px; text-align: left; font-size: 14px; font-weight: 600; color: var(--chalk); }
 .memempty { padding: 10px 12px 12px; font-size: 15px; line-height: 1.45; color: var(--fog); text-wrap: pretty; }
 .memsure { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--fog); }
+/* In a workout, nothing blurs or darkens at the bottom: the log button floats over clear content. */
+body[data-view=workout]::after { display: none; }
