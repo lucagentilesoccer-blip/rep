@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.15.0";
+const VERSION = "8.16.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -442,6 +442,7 @@ function workoutSheet() {
   sheet(`<h2 style="font-size:28px;margin-bottom:4px">${esc(a.title)}</h2><p class="fog sm" style="margin-bottom:6px">${setsDone(a)} of ${setsAll(a)} sets done</p>
     ${left.length ? `<div class="sec">Up next</div><div class="list upnext">${left.map(rowL).join("")}</div>` : ""}
     ${fin.length ? `<div class="sec">Done</div><div class="list donelist">${fin.map(rowD).join("")}</div>` : ""}
+    ${a.skipped?.length ? `<div class="sec">Skipped</div><div class="list">${a.skipped.map(({ e }, k) => `<button class="r" data-act="w-unskip" data-k="${k}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">Tap to bring it back</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>` : ""}
     <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
 }
 function notesSheet() {
@@ -583,8 +584,10 @@ function restNote(i, j) {
   if (hi && r > hi + 1 && up !== w) return { t: `${r} reps is past the range. ${up} lb next set will keep you in it.`, w: up };
   if (s.rpe === "hard") return { t: `Hard is right where you want it. Same ${w} lb, aim for ${Math.max(lo || 1, r - 1)} or more.` };
   const pr = w ? L.predictReps(e, w, nx, a.date) : null;
-  const nxR = pr != null ? Math.min(pr, hi || pr) : r;
-  return { t: `Next: ${w ? `${w} × ` : ""}${nxR}${pr != null ? " predicted" : ""}. ${pr != null && pr < r ? "Expect one fewer as you tire." : hi && r >= hi ? "Hit the top again and the weight goes up next time." : "Same again."}` };
+  // 0 means the weight is past today's estimate: say that instead of "× 0 predicted"
+  if (pr === 0 && down !== w) return { t: `${w} lb is above today's estimate. Try ${down} lb if the reps stall.`, w: down };
+  const nxR = pr ? Math.min(pr, hi || pr) : r;
+  return { t: `Next: ${w ? `${w} × ` : ""}${nxR}${pr ? " predicted" : ""}. ${pr && pr < r ? "Expect one fewer as you tire." : hi && r >= hi ? "Hit the top again and the weight goes up next time." : "Same again."}` };
 }
 function logSet(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
@@ -679,7 +682,7 @@ function exMore(i) {
     ${e.sets.length > 1 && !e.sets.at(-1).done ? row("set-pop", "Remove a set", `Leaves ${e.sets.length - 1}`) : ""}
     ${e.bar ? row("plates", "Plate calculator", "", `data-v="${tw || get().settings.bar}"`) : ""}
     ${row("ex-info", "How to do it", "", `data-v="${esc(e.id)}"`)}
-    ${row("ex-skip", "Skip for today", "Moves on to the next one")}</div>
+    ${get().active.ex.length > 1 ? row("ex-skip", "Skip for today", "Moves on. Bring it back from the title.") : ""}</div>
     <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
 }
 
@@ -802,7 +805,8 @@ function beep() {
   [0, 0.2, 0.4].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.value = [660, 880, 1320][i]; o.connect(g); g.connect(actx.destination); const s = actx.currentTime + t; g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.3, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.25); o.start(s); o.stop(s + 0.27); });
 }
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
-function haptic() { try { navigator.vibrate?.(12); $("#hap")?.click(); } catch {} }
+// iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
+function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
 let lock = null;
 async function wake(on) {
   try {
@@ -1862,7 +1866,9 @@ document.addEventListener("click", (ev) => {
     case "set-tap": setSheet(+el.dataset.i, +el.dataset.j); break;
     case "set-undo": closeSheet(); unlogSet(+el.dataset.i, +el.dataset.j); break;
     case "ex-more": exMore(+el.dataset.i); break;
-    case "ex-skip": { const e = D.active.ex[+el.dataset.i]; closeSheet(); D.active.ex.splice(+el.dataset.i, 1); D.active.focus = null; if (!D.active.ex.length) { D.active.ex.push(e); } save(); wRender(true); toast(`Skipped ${e.name}`); break; }
+    case "ex-skip": { const i = +el.dataset.i, e = D.active.ex[i]; if (D.active.ex.length < 2) { closeSheet(); break; } closeSheet(); D.active.ex.splice(i, 1); (D.active.skipped ||= []).push({ e, i }); D.active.focus = null; save(); wRender(true); toast(`Skipped ${e.name}. Tap the title to bring it back.`); break; }
+    // a skipped exercise waits in the workout sheet; bringing it back puts it where it was and makes it the one you're on
+    case "w-unskip": { const k = +el.dataset.k, { e, i } = D.active.skipped.splice(k, 1)[0], at = Math.min(i, D.active.ex.length); D.active.ex.splice(at, 0, e); D.active.focus = at; save(); closeSheet(); render(); app.querySelector(".ex.now")?.classList.add("arrive"); toast(`${e.name} is back`); break; }
     case "set-pop": { const e = D.active.ex[+el.dataset.i]; if (e.sets.length > 1 && !e.sets.at(-1).done) e.sets.pop(); save(); closeSheet(); wRender(); break; }
     case "rest-eff": { const r = rest.last; if (!r || !D.active) break; const q = D.active.ex[r.i]?.sets[r.j]; if (!q) break; q.rpe = q.rpe === v ? undefined : v; save(); haptic(); restFill(); break; }
     case "rest-use": { const r = rest.last, e = D.active?.ex[r?.i]; if (!e) break; e.sets.forEach((q) => { if (!q.done) q.w = +v; }); save(); haptic(); toast(`Next sets at ${v} lb`); wRender(); restFill(); break; }
