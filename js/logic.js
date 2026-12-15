@@ -16,9 +16,9 @@ export function cycleInfo(date = iso()) {
   return { week: idx + 1, of: P.cycle.length, phase: P.cycle[idx], round: Math.floor(wk / P.cycle.length) + 1, all: P.cycle };
 }
 export const PHASE = {
-  ramp: { label: "Ramp", note: "2 sets, 3-4 reps in reserve" },
+  ramp: { label: "Ramp", note: "Easing in: 2 sets each, stop with 3 or 4 reps still in the tank" },
   build: { label: "Build", note: "Full sets, push the top of the range" },
-  deload: { label: "Deload", note: "Half the sets, same weights" },
+  deload: { label: "Deload", note: "Lighter week: half the sets, same weights" },
 };
 
 // ── today ────────────────────────────────────────────
@@ -327,8 +327,8 @@ export function insights(date = iso()) {
     const v = setsByGroup(7, date);
     for (const g of ["legs", "upper"]) {
       const [lo, hi] = R.weeklySetTarget[g];
-      if (v[g] > hi) out.push({ tone: "watch", t: `${cap(g)}: ${v[g]} sets this week`, d: `Above ${hi}. With soccer on top, more sets mostly means more soreness.` });
-      else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets this week`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
+      if (v[g] > hi) out.push({ tone: "watch", t: `${cap(g)}: ${v[g]} sets in 7 days`, d: `Above ${hi}. With soccer on top, more sets mostly means more soreness.` });
+      else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets in 7 days`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
     }
   }
   // body: sleep, HRV, load, fuel

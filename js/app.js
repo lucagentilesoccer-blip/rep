@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.11.0";
+const VERSION = "8.12.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -93,7 +93,7 @@ function countUp(root) {
   if (calm()) return;
   root.querySelectorAll("[data-count]").forEach((el) => {
     const to = +el.dataset.count, t0 = performance.now(), d = 900;
-    const step = (t) => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
+    const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / d)), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); };
     el.textContent = 0; requestAnimationFrame(step);
   });
 }
@@ -113,7 +113,7 @@ function dayNodes(date) {
   if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
   else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
   else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
-  else nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") });
+  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
   else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
@@ -130,6 +130,18 @@ function liftRowHTML(e, k) {
 // `mid` (the length switch and Start) sits right under the headline, so the day's main action is above the fold; the lifts follow as reference.
 function liftBodyHTML(w, phase, mid = "") {
   return `<p class="meta">${w.ex.length} lifts, about ${liftMins(w)} min.${phase ? ` ${esc(phase)}.` : ""}</p>${mid}<ul class="lifts">${w.ex.map(liftRowHTML).join("")}</ul><div class="notes">${w.notes.map(noteHTML).join("")}</div>`;
+}
+// after the lift is logged, the card shows what you did (top set per lift, with a mark on new bests) instead of the plan
+function doneBodyHTML(sess) {
+  const ex = sess.ex.filter((e) => e.log !== false).map((e) => {
+    const sets = e.sets.filter((x) => x.done && (x.w > 0 || x.r > 0)); if (!sets.length) return null;
+    const top = sets.reduce((a, x) => (L.e1rm(x.w, x.r) > L.e1rm(a.w, a.r) ? x : a));
+    const before = L.exerciseHistory(e.id).filter((h) => h.date < sess.date), best = before.length && L.e1rm(top.w, top.r) > Math.max(...before.map((h) => h.e1rm));
+    const rs = sets.map((x) => +x.r || 0), reps = Math.min(...rs) === Math.max(...rs) ? rs[0] : `${Math.min(...rs)}-${Math.max(...rs)}`;
+    return { id: e.id, name: e.name, top, best, n: sets.length, reps };
+  }).filter(Boolean);
+  const sets = ex.reduce((t, e) => t + e.n, 0), bests = ex.filter((e) => e.best).length;
+  return `<p class="meta">${ex.length} lifts, ${sets} sets logged.${bests ? ` ${bests === 1 ? "1 new best" : `${bests} new bests`}.` : ""}</p><ul class="lifts">${ex.map((e, k) => `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${e.best ? `<i class="upd" aria-label="new best">Best</i>` : ""}${e.top.w > 0 ? `${e.top.w}<small>lb</small>` : ""}</span><span class="sc plate">${e.n}×${e.reps}</span></li>`).join("")}</ul>`;
 }
 // Full session / Short on time: change the list in place. Dropped lifts fold away, new ones open up, the rest stay put.
 function setLen(full) {
@@ -165,6 +177,9 @@ function nodeHTML(n, date, ctx) {
   if (n.kind === "lift") {
     if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
+    const logged = n.done && get().sessions.filter((q) => q.date === date && q.key === n.key).pop();
+    if (logged) return `<div class="nk"><span class="stamp">Done today</span></div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${doneBodyHTML(logged)}
+      <button class="link" data-act="checkin" data-key="${n.key}">Log another session</button><button class="link" data-act="other-workouts">Do a different workout</button></div>`;
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase, `
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
       <button class="btn chalk block" data-act="checkin" data-key="${n.key}">${n.done ? "Log another session" : "Start workout"}</button>`)}
@@ -217,7 +232,8 @@ VIEWS.today = () => {
 };
 // what the Watch numbers predict: how strong you'll be today, and tomorrow's readiness with usual vs target sleep
 function forecastHTML(date, w) {
-  const st = L.strengthToday(date), tm = B.tomorrow(date); if (!st && !tm) return "";
+  // once today's lift is logged, a guess at how strong you'll be today is old news
+  const st = get().sessions.some((q) => q.date === date && q.ex?.some((e) => e.log !== false && e.sets.some((x) => x.done))) ? null : L.strengthToday(date), tm = B.tomorrow(date); if (!st && !tm) return "";
   const pct = st ? Math.round(st.pct * 100) : 0, hm2 = (m) => B.hm(m).replace(" ", "");
   const main = w?.ex.find((e) => e.target && e.log !== false), pr = main ? L.predictReps(main, main.target, 0, date) : null;
   return `<button class="fcast" data-act="ready-detail">
@@ -236,9 +252,12 @@ function sleepVs(h) {
 }
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
+  const rows = Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== "nightly");
+  const row = ([k, S2]) => `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`;
+  // lifts and routines apart, so the list reads as two short choices instead of one long one
+  const group = (t, list) => list.length ? `<div class="sec">${t}</div><div class="list">${list.map(row).join("")}</div>` : "";
   sheet(`<h2 style="font-size:28px;margin-bottom:4px">Other workouts</h2><p class="fog sm" style="margin-bottom:10px">Swap today's plan for something else. Your week adjusts around it.</p>
-    <div class="list">${Object.entries(P.sessions).filter(([k]) => k !== day.lift && k !== "nightly").map(([k, S2]) =>
-    `<button class="r" data-act="${S2.kind === "lift" ? "checkin" : "open-routine"}" data-key="${k}"><span class="pip ${S2.kind === "lift" ? "lift" : ""}"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>
+    ${group("Lifts", rows.filter(([, S2]) => S2.kind === "lift"))}${group("Routines", rows.filter(([, S2]) => S2.kind !== "lift"))}
     <div class="stack"><button class="btn ghost block" data-act="plan-builder">Edit your plan</button></div>`);
 }
 // the headline is set word by word so the launch can stamp each word up from below
@@ -281,7 +300,8 @@ function atlasLine(r) {
   const nt = (get().notes || []).find((n) => n.author !== "atlas" && !(get().seenNotes || []).includes(n.id));
   if (nt) return `${nt.author === "duet" ? "Claude Duet" : "Claude"} left you a note: ${nt.body}`;
   if (!r) return "Tell me how sore you are and how you slept, and I'll tell you how hard to go today.";
-  const base = r.key === "ready" ? "You're recovered. Today's a good day to push the top of your rep ranges." : r.key === "steady" ? "You're in decent shape. Do the plan as written and save PR attempts for a fresher day." : "Your body's still catching up. A short session or recovery will do more for you today than grinding.";
+  const lifted = get().sessions.some((q) => q.date === iso() && q.ex?.some((e) => e.log !== false && e.sets.some((x) => x.done)));
+  const base = lifted ? "Today's lift is done. Food and an on-time bedtime are what turn it into strength now." : r.key === "ready" ? "You're recovered. Today's a good day to push the top of your rep ranges." : r.key === "steady" ? "You're in decent shape. Do the plan as written and save PR attempts for a fresher day." : "Your body's still catching up. A short session or recovery will do more for you today than grinding.";
   return top ? `${base} One thing to watch: ${top.t.charAt(0).toLowerCase() + top.t.slice(1)}.` : base;
 }
 function routineRow(key, date, label) {
@@ -443,7 +463,7 @@ function exHTML(e, i) {
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
-    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="Weight ${tw || "not set"} lb, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">Weight</span>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">–</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
 </div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
@@ -609,7 +629,7 @@ function dialHTML() {
     <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${v}<small>${f === "w" ? "lb" : "reps"}</small></span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
     ${pm ? `<div class="dialplates">${plateGlyphs(pm.side)}<span class="fog sm">${pm.side.length ? "each side" : ""}</span></div>` : ""}
     ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${p}</b></button>`).join("")}</div>` : ""}
-    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done ? " for the rest" : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
+    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
 }
 function dialAdj(dir) {
   const e = get().active.ex[dial.i];
@@ -1046,7 +1066,7 @@ function muscleSheet(m) {
   const one = () => ({ c: "var(--chalk)", o: 0.95 });
   const only = (k) => (k === m ? one() : null);
   sheet(`<div class="row" style="align-items:center;gap:14px"><div style="width:84px;flex:none">${bodySVG(["glutes", "hamstrings", "calves", "lats", "upperback", "triceps"].includes(m) ? "back" : "front", only)}</div><div><div class="xs fog">Muscle</div><h2 style="font-size:30px">${esc(B.MUSCLES[m])}</h2><p class="fog sm">${rec?.last ? `Trained ${ago(rec.last)}` : "Not trained in 4 days"}</p></div></div>
-    <div class="tiles" style="margin-top:16px"><div class="tile"><div class="v plate" style="color:${COL[toneOf(rec?.pct ?? 100)]}">${rec?.pct ?? 100}%</div><div class="k">recovered</div></div><div class="tile"><div class="v plate">${sets}</div><div class="k">sets this week</div></div><div class="tile"><div class="v plate">${lo}-${hi}</div><div class="k">weekly target</div></div></div>
+    <div class="tiles" style="margin-top:16px"><div class="tile"><div class="v plate" style="color:${COL[toneOf(rec?.pct ?? 100)]}">${rec?.pct ?? 100}%</div><div class="k">recovered</div></div><div class="tile"><div class="v plate">${sets}</div><div class="k">sets in 7 days</div></div><div class="tile"><div class="v plate">${lo}-${hi}</div><div class="k">weekly target</div></div></div>
     <div class="sec">Exercises that hit it</div><div class="list">${exs.map(([id, e]) => `<button class="r" data-act="ex-info" data-v="${id}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.muscles[0] === m ? "Main muscle" : "Helps"}, ${esc(e.equip)}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>
     <div class="stack"><button class="btn block" data-act="close">Close</button></div>`);
 }
