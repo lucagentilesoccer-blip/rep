@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.14.0";
+const VERSION = "8.15.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -130,7 +130,8 @@ function dayNodes(date) {
 function liftMins(w) { return Math.max(15, Math.round(w.ex.reduce((t, e) => t + e.sets.length * ((e.rest || 60) + 40), 0) / 60 / 5) * 5); }
 function liftRowHTML(e, k) {
   const lastTop = e.prev ? Math.max(...e.prev.sets.map((q) => +q.w || 0)) : 0, up = e.target && lastTop ? e.target - lastTop : 0;
-  return `<li style="--k:${k}" data-id="${esc(e.id)}"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${repsTxt(e)}</span></li>`;
+  // the tray says "tap me", so a row opens how to do the lift
+  return `<li style="--k:${k}" data-id="${esc(e.id)}" data-act="ex-info" data-v="${esc(e.id)}" role="button" tabindex="0"><span class="nm">${esc(e.name)}</span><span class="wt plate">${up > 0 ? `<i class="upd" aria-label="up ${up} lb">+${up}</i>` : ""}${e.target ? `${e.target}<small>lb</small>` : ""}</span><span class="sc plate">${e.sets.length}×${repsTxt(e)}</span></li>`;
 }
 // `mid` (the length switch and Start) sits right under the headline, so the day's main action is above the fold; the lifts follow as reference.
 function liftBodyHTML(w, phase, mid = "") {
@@ -161,11 +162,11 @@ function setLen(full) {
   const tmp = document.createElement("div"); tmp.innerHTML = liftBodyHTML(w, phase);
   const ul = card.querySelector(".lifts"), nu = tmp.querySelector(".lifts");
   const meta = card.querySelector(".meta"), notes = card.querySelector(".notes");
-  meta.replaceWith(tmp.querySelector(".meta")); notes.replaceWith(tmp.querySelector(".notes"));
+  const nmeta = tmp.querySelector(".meta"); meta.replaceWith(nmeta); notes.replaceWith(tmp.querySelector(".notes"));
   const keep = new Set([...nu.children].map((li) => li.dataset.id)), had = new Map([...ul.children].map((li) => [li.dataset.id, li]));
   const still = calm(), T = 340, ease = "cubic-bezier(.2,.8,.2,1)";
-  const fold = (li) => { const h = li.offsetHeight; li.style.overflow = "hidden"; const a = li.animate([{ height: h + "px", opacity: 1, transform: "none" }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", transform: "translateX(-14px)" }], { duration: T, easing: ease, fill: "forwards" }); a.onfinish = () => li.remove(); };
-  const open = (li, k) => { li.style.overflow = "hidden"; const h = li.offsetHeight; li.animate([{ height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", transform: "translateX(14px)" }, { height: h + "px", opacity: 1, transform: "none" }], { duration: T, delay: k * 40, easing: ease, fill: "backwards" }).onfinish = () => (li.style.overflow = ""); };
+  const fold = (li) => { const h = li.offsetHeight; li.style.overflow = "hidden"; const a = li.animate([{ height: h + "px", opacity: 1, marginBottom: "0px", transform: "none" }, { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "-6px", transform: "translateX(-14px)" }], { duration: T, easing: ease, fill: "forwards" }); a.onfinish = () => li.remove(); };
+  const open = (li, k) => { li.style.overflow = "hidden"; const h = li.offsetHeight; li.animate([{ height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "-6px", transform: "translateX(14px)" }, { height: h + "px", opacity: 1, marginBottom: "0px", transform: "none" }], { duration: T, delay: k * 40, easing: ease, fill: "backwards" }).onfinish = () => (li.style.overflow = ""); };
   // walk the new order: reuse rows that stay (their numbers may change), insert new ones, fold the rest
   let at = null, added = 0;
   for (const li of [...nu.children]) {
@@ -174,6 +175,8 @@ function setLen(full) {
     else { at ? at.after(li) : ul.prepend(li); at = li; if (!still) open(li, added++); }
   }
   for (const li of had.values()) still ? li.remove() : fold(li);
+  // the new count and length fade up with the rows instead of snapping
+  if (!still) nmeta.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: ease });
   haptic?.();
 }
 function nodeHTML(n, date, ctx) {
@@ -243,7 +246,7 @@ function forecastHTML(date, w) {
   const main = w?.ex.find((e) => e.target && e.log !== false), pr = main ? L.predictReps(main, main.target, 0, date) : null;
   return `<button class="fcast" data-act="ready-detail">
     ${st ? `<div><span class="fk">Today</span><b class="plate ${pct > 0 ? "tx-fresh" : pct < -2 ? "tx-steady" : ""}">${pct > 0 ? "+" : ""}${pct}%</b><span class="fs">strength vs your usual${pr != null ? `. ${esc(main.name)}: about ${pr} reps at ${main.target}` : ""}</span></div>` : ""}
-    ${tm ? `<div><span class="fk">Tomorrow</span><b class="plate">${tm.usual.score}${tm.best.score > tm.usual.score ? `<i>→</i>${tm.best.score}` : ""}</b><span class="fs">${tm.best.score > tm.usual.score ? `with your usual ${hm2(tm.usualMin)} of sleep, or ${tm.best.score} if you get ${hm2(tm.targetMin)}` : `recovery if you sleep like usual`}</span></div>` : ""}
+    ${tm ? `<div><span class="fk">Tomorrow</span><b class="plate">${tm.usual.score}${tm.best.score > tm.usual.score ? `<i>→</i>${tm.best.score}` : ""}</b><span class="fs">${tm.best.score > tm.usual.score ? `on your usual ${hm2(tm.usualMin)} of sleep, or with ${hm2(tm.targetMin)}` : `recovery if you sleep like usual`}</span></div>` : ""}
   </button>`;
 }
 // HRV and sleep only mean something next to your own normal: "+9 vs normal" says more than "71"
@@ -271,9 +274,9 @@ const mastHTML = (t) => `<h2 class="mast">${esc(t).split(" ").map((w, k) => `<sp
 // The streak as an open loop with a clear finish: how long it is, and exactly what keeps it going this week.
 function streakLine(date) {
   const st = L.streak(date), wc = L.weekCount(date), left = Math.max(0, L.STREAK_NEED - wc);
-  const more = left === 1 ? "One more lift" : `${left} lifts`;
-  const t = !st ? (left ? `${more} this week starts a streak.` : "")
-    : left ? `${more} this week keeps it going.` : "This week counts.";
+  const more = left === 1 ? "One more lift" : `${left} more lifts`, s1 = left === 1 ? "s" : "";
+  const t = !st ? (left ? `${more} this week start${s1} a streak.` : "")
+    : left ? `${more} this week keep${s1} it going.` : "This week counts.";
   if (!st && !t) return "";
   return `<p class="streak${left ? "" : " done"}">${st ? `<b class="plate">${st}</b><span class="sw">-week streak.</span> ` : ""}<span class="fog">${t}</span></p>`;
 }
@@ -527,13 +530,16 @@ function updDock() {
   const n = nextSet();
   logDock.classList.toggle("on", !!n);
   if (!n) return;
-  const needW = n.e.log !== false && n.w === "";
+  const needW = n.e.log !== false && n.w === "", needR = n.e.log !== false && !needW && !(+n.r > 0);
   logDock.innerHTML = needW ? `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Set ${n.j + 1}: pick a weight</span><span class="lv plate"><small>lb</small></span></button>`
+    : needR ? `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Set ${n.j + 1}: pick reps</span><span class="lv plate">${n.w || "BW"}<small> × </small>?</span></button>`
     : `<button class="btn chalk logbtn" data-act="log-next"><span class="lk">Log set ${n.j + 1}</span><span class="lv plate">${n.e.log === false ? repsTxt(n.e) : `${n.w || "BW"}<small> × </small>${n.r || "?"}`}</span></button>`;
 }
 logDock.addEventListener("click", () => {
   const n = nextSet(); if (!n) return;
   if (n.e.log !== false && n.w === "") return dialSheet(n.i, n.j, "w");
+  // no reps yet (a new lift, or nothing to predict from): ask, rather than log the set as 0 reps
+  if (n.e.log !== false && !(+n.r > 0)) return dialSheet(n.i, n.j, "r");
   logSet(n.i, n.j);
 });
 // Pace: are you moving at the speed the plan assumes? Measured from your first logged set (warm-ups don't count),
@@ -589,7 +595,7 @@ function logSet(i, j) {
   // carry the weight forward to the next sets you haven't touched
   if (e.log !== false) e.sets.slice(j + 1).forEach((q) => { if (!q.done && (q.w === "" || q.w == null)) q.w = s.w; });
   let pr = false;
-  if (e.log !== false && s.w > 0) {
+  if (e.log !== false && s.w > 0 && s.r > 0) {
     const prior = L.exerciseHistory(e.id).filter((h) => h.date < a.date).map((h) => h.e1rm);
     const sessionBest = Math.max(0, ...e.sets.filter((q, k) => q.done && k !== j && q.w > 0).map((q) => L.e1rm(+q.w, +q.r)));
     const me = L.e1rm(+s.w, +s.r);
@@ -599,14 +605,15 @@ function logSet(i, j) {
   a.justDone = `${i}:${j}`;
   const all = e.sets.every((q) => q.done), partner = e.ss ? a.ex[i + 1] : null;
   const d = setDelta(e, j, s);
-  if (pr) toast(`New best on ${e.name}: ${s.w} × ${s.r}`, "pr"); else if (d) toast(d, d.startsWith("+") || d.includes("more") ? "up" : "");
+  // the last set's note names the lift: by the time you read it, the next exercise has taken its place
+  if (pr) toast(`New best on ${e.name}: ${s.w} × ${s.r}`, "pr"); else if (d) toast(all ? `${e.name}: ${d}` : d, d.startsWith("+") || d.includes("more") ? "up" : "");
   if (partner && partner.sets[j] && !partner.sets[j].done) { stopRest(); if (!pr) toast(`Now ${partner.name}`); }
   else if (a.ex[i - 1]?.ss && !all) startRest(e.rest || 90, `Next round: ${a.ex[i - 1].name}`, i, j);
   else if (!(i === a.ex.length - 1 && all) && e.rest) startRest(e.rest, all ? `Next: ${a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done))?.name || "done"}` : `${j + 2 === e.sets.length ? "Last set" : `Set ${j + 2}`} next`, i, j);
   wRender();
   if (pr) { const c = $(`#ex${i}`); c?.classList.add("sheen"); }
   // finished this exercise: fold it away and bring the next one up
-  if (all && !partner) setTimeout(() => { if (view !== "workout") return; $(`#ex${i}`)?.classList.add("leaving"); setTimeout(() => { a.focus = null; save(); wRender(true); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }, calm() ? 0 : 380); }, 700);
+  if (all && !partner) setTimeout(() => { if (view !== "workout") return; $(`#ex${i}`)?.classList.add("leaving"); setTimeout(() => { a.focus = null; save(); wRender(true); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); }, calm() ? 0 : 180); }, 550);
 }
 function unlogSet(i, j) { const s = get().active.ex[i].sets[j]; s.done = false; s.pr = false; delete s.rpe; save(); stopRest(); wRender(); }
 // re-draw the workout in place (no page entrance), then let the set you just logged pop
@@ -775,7 +782,7 @@ function restFill() {
 }
 function startRest(sec, label, i, j, kind = "Rest") {
   unlockAudio(); Object.assign(rest, { end: Date.now() + sec * 1000, total: sec, fired: false, last: i == null ? null : { i, j }, lastSec: null });
-  $("#restLab").textContent = label; $("#restKind").textContent = kind; $(".rskip").textContent = "Skip"; $("#rest").dataset.kind = kind.toLowerCase(); restFill(); $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
+  $("#restLab").textContent = label; $("#restKind").textContent = kind; $("#restSay").textContent = ""; $(".rskip").textContent = "Skip"; $("#rest").dataset.kind = kind.toLowerCase(); restFill(); $("#rest").classList.add("on"); $("#rest").classList.remove("go"); document.body.classList.add("resting");
   clearInterval(rest.t); rest.t = setInterval(restTick, 200); restTick();
 }
 function restTick() {
@@ -785,7 +792,7 @@ function restTick() {
   // the last three seconds pulse and tap, so you can look away and still know
   if (left > 0 && sec <= 3 && sec !== rest.lastSec) { rest.lastSec = sec; haptic(); const t = $("#restT"); t.classList.remove("tickp"); void t.offsetWidth; t.classList.add("tickp"); }
   $("#restArc").style.strokeDashoffset = RC * Math.max(0, Math.min(1, 1 - left / rest.total));
-  if (left <= 0 && !rest.fired) { rest.fired = true; $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); beep(); haptic(); setTimeout(haptic, 180); setTimeout(() => { if (rest.fired) stopRest(); }, 8000); }
+  if (left <= 0 && !rest.fired) { rest.fired = true; $("#restSay").textContent = `${$("#restKind").textContent} done. ${$("#restLab").textContent}.`; $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); beep(); haptic(); setTimeout(haptic, 180); setTimeout(() => { if (rest.fired) stopRest(); }, 8000); }
 }
 function stopRest() { clearInterval(rest.t); $("#rest").classList.remove("on", "go", "talk"); rest.fired = false; document.body.classList.remove("resting"); }
 let actx;
@@ -1807,7 +1814,17 @@ function confirmSheet(title, body, ok, fn, danger = true) {
   $("#okBtn").onclick = () => { closeSheet(); fn(); };
 }
 let toastT;
-function toast(msg, kind = "") { const t = $("#toast"); t.textContent = msg; t.className = `toast glass pill on ${kind}`; clearTimeout(toastT); toastT = setTimeout(() => (t.className = "toast glass pill"), kind === "pr" ? 3200 : 2200); }
+function toast(msg, kind = "") {
+  // In a workout it rises just above the rest card or the log button, by your thumb, instead of over the exercise name.
+  // Placed again a frame later, after logSet has opened the rest card; offsetTop ignores the card's entrance transform.
+  const t = $("#toast"), low = view === "workout";
+  const place = () => { const r = $("#rest"), d = $("#logdock"), el = r.classList.contains("on") ? r : d && getComputedStyle(d).display !== "none" ? d : null; t.style.bottom = el ? `${innerHeight - el.offsetTop + 10}px` : ""; };
+  t.textContent = msg.replace(/(\d) (lb|reps?)\b/g, "$1\u00a0$2"); t.className = `toast glass pill ${kind}${low ? " low" : ""}`; clearTimeout(toastT);
+  if (low) place(); else t.style.bottom = "";
+  void t.offsetWidth; // start from the hidden state so it always animates in
+  requestAnimationFrame(() => { if (low) place(); t.classList.add("on"); });
+  toastT = setTimeout(() => t.classList.remove("on"), kind === "pr" ? 3200 : 2200);
+}
 function keepScroll(fn) { const y = scrollY; fn(); scrollTo(0, y); }
 // The real cause of runaway + and −: redrawing swapped out the button under your finger, so iOS sent "finger lifted"
 // to a button that no longer existed and the hold never heard it. keepHeld puts the very same button back.

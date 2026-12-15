@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Plate math
+        run: node tests/plates.mjs
       - name: Install Playwright
         run: |
           npm i --no-save playwright@1.49.1

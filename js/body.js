@@ -260,7 +260,8 @@ export function plateMath(total) {
     best = next;
   }
   const key = Math.round(side * 100) / 100;
-  if (best.has(key)) return { total, side: best.get(key), exact: true, bar, lower: total, upper: total };
+  // return the loadable total, not the input: 54.99 rounds to 10 a side, which is 55
+  if (best.has(key)) { const t = bar + key * 2; return { total: t, side: best.get(key), exact: true, bar, lower: t, upper: t }; }
   const sums = [...best.keys()].sort((a, b) => a - b);
   const lo = sums.filter((x) => x < key).pop() ?? 0, hi = sums.find((x) => x > key);
   return { total, side: best.get(lo), exact: false, bar, lower: bar + lo * 2, upper: hi != null ? bar + hi * 2 : null };
@@ -272,7 +273,7 @@ export function loadableTotals(limit = 600) {
   return out;
 }
 export function loadable(total, dir = 0) {
-  const m = plateMath(total); if (m.exact) return total;
+  const m = plateMath(total); if (m.exact) return m.total;
   if (dir > 0) return m.upper ?? m.lower; if (dir < 0) return m.lower;
   return m.upper != null && m.upper - total < total - m.lower ? m.upper : m.lower;
 }

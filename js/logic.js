@@ -63,7 +63,7 @@ export const lowRep = (reps) => { const m = String(reps).match(/(\d+)/); return 
 // one step heavier or lighter, in weights you can actually load: plates for bar lifts, your dumbbells, cable/machine steps
 export function stepW(e, w, dir) {
   w = +w || 0;
-  if (e.bar) return dir > 0 ? nextLoadable(w) : Math.max(get().settings.bar, loadable(w - 0.01, -1));
+  if (e.bar) return dir > 0 ? nextLoadable(w) : Math.max(get().settings.bar, loadable(w - 1, -1));
   if (e.db) { const d = dbs(); return dir > 0 ? (d.find((x) => x > w) ?? w) : ([...d].reverse().find((x) => x < w) ?? d[0]); }
   const inc = e.inc || plan().rules.increment || 5;
   return Math.max(0, Math.round((w + dir * inc) * 10) / 10);
