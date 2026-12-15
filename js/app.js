@@ -9,7 +9,7 @@ import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 
-const VERSION = "8.9.1";
+const VERSION = "8.10.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -357,9 +357,9 @@ function startWorkout(key) {
 }
 
 // ── WORKOUT ──────────────────────────────────────────
-// One lift at a time, and as few buttons as possible. The exercise you're on fills the screen: today's weight × reps as
-// big plate numbers (tap either to change it), the plates to load, one line from Atlas, warm-ups, then a row of set
-// tokens. The big button at the bottom logs the next set. Everything else (add a set, swap, plates, how-to) is under •••.
+// Mid-set you only need: which lift, the weight × reps for this set, which set you're on, the plates to load, and the
+// button that logs it. So that's all the screen shows. One quiet line says what you did last time; its Atlas orb opens
+// the why. Tap the title for the whole workout (up next, done). Add a set, swap, plates and how-to stay under •••.
 const setsDone = (a) => a.ex.reduce((t, e) => t + e.sets.filter((q) => q.done).length, 0);
 const setsAll = (a) => a.ex.reduce((t, e) => t + e.sets.length, 0);
 function focusIndex(a) {
@@ -389,21 +389,50 @@ function liftCue(e) {
 }
 VIEWS.workout = () => {
   const a = get().active, f = focusIndex(a), group = focusGroup(a, f), done = setsDone(a), all = setsAll(a);
-  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span id="pace">${paceHTML(a, done, all)}</span></div></div><button class="btn chalk" data-act="w-finish">Finish</button>
+  let x = `<div class="wbar glass pill"><button class="orb" data-act="w-quit" aria-label="Discard workout">${I.x}</button><button class="grow wttl" data-act="w-plan" aria-label="${esc(a.title)}, ${done} of ${all} sets. Show the whole workout"><span class="ttl">${esc(a.title)}</span><span class="clock"><span class="num" id="clock">${mmss((Date.now() - a.startedAt) / 1000)}</span><span id="pace">${paceHTML(a, done, all)}</span></span></button><button class="btn chalk" data-act="w-finish">Finish</button>
     <span class="wsegs" aria-hidden="true">${a.ex.map((e, i) => { const d = e.sets.filter((q) => q.done).length; return `<i class="${group.includes(i) ? "on" : ""}" style="--p:${e.sets.length ? d / e.sets.length : 0}"></i>`; }).join("")}</span></div>`;
   if (f < 0) {
     x += `<section class="allset"><div class="nk">All sets logged</div>${mastHTML("Nice work.")}<p class="meta">${done} sets in ${mmss((Date.now() - a.startedAt) / 1000)}. Save it and Atlas will fold it into next time.</p><button class="btn chalk block" data-act="w-finish" style="margin-top:18px">Finish workout</button></section>`;
   } else {
-    if (a.notes.length && done === 0) x += `<div class="list wnotes">${a.notes.map(noteHTML).join("")}</div>`;
+    // the day's notes (restart ramp, deload, sore legs) fold into one line until the first set; tap for the full text
+    if (a.notes.length && done === 0) x += `<button class="wnote ${a.notes[0].tone || ""}" data-act="w-notes"><span class="dot" aria-hidden="true"></span><span class="grow">${esc(a.notes[0].t)}${a.notes.length > 1 ? `<span class="fog">, and ${a.notes.length - 1} more</span>` : ""}</span><span class="chev">${I.chev}</span></button>`;
     x += group.map((i) => exHTML(a.ex[i], i)).join("");
+    // what comes after this one, as a single quiet line; the full list is one tap away
+    const next = a.ex.map((e, i) => ({ e, i })).filter(({ e, i }) => !group.includes(i) && !e.sets.every((q) => q.done));
+    if (next.length) x += `<button class="wnext" data-act="w-plan"><span class="fog">Next</span><span class="grow">${esc(next[0].e.name)}${next.length > 1 ? `<span class="fog">, then ${next.length - 1} more</span>` : ""}</span><span class="chev">${I.chev}</span></button>`;
   }
-  const rest = a.ex.map((e, i) => ({ e, i })).filter(({ i }) => !group.includes(i));
-  const next = rest.filter(({ e }) => !e.sets.every((q) => q.done)), fin = rest.filter(({ e }) => e.sets.every((q) => q.done));
-  if (next.length) x += `<div class="sec">Up next</div><div class="list upnext">${next.map(({ e, i }) => `<button class="r" data-act="focus" data-i="${i}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length}×${repsTxt(e)}${e.target ? `, ${e.target} lb` : ""}${e.sets.some((q) => q.done) ? `, ${e.sets.filter((q) => q.done).length} done` : ""}</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>`;
-  if (fin.length) x += `<div class="sec">Done</div><div class="list donelist">${fin.map(({ e, i }) => { const best = e.sets.filter((q) => q.w > 0).sort((p, q) => L.e1rm(+q.w, +q.r) - L.e1rm(+p.w, +p.r))[0]; return `<button class="r" data-act="focus" data-i="${i}"><span class="okdot">${I.check}</span><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length} sets${best ? `, best ${best.w}×${best.r}` : ""}${e.sets.some((q) => q.pr) ? ", new best" : ""}</span></span><span class="chev">${I.chev}</span></button>`; }).join("")}</div>`;
   x += `<div style="height:150px"></div>`;
   return x;
 };
+// the whole workout in a sheet: what's left, then what's done. Tap any lift to jump to it.
+function workoutSheet() {
+  const a = get().active, f = focusIndex(a), group = focusGroup(a, f);
+  const all = a.ex.map((e, i) => ({ e, i })), left = all.filter(({ e }) => !e.sets.every((q) => q.done)), fin = all.filter(({ e }) => e.sets.every((q) => q.done));
+  const rowL = ({ e, i }) => `<button class="r" data-act="w-jump" data-i="${i}"><span class="grow"><span class="t">${esc(e.name)}${group.includes(i) ? ` <span class="nowtag">Now</span>` : ""}</span><br><span class="s">${e.sets.length}×${repsTxt(e)}${e.target ? `, ${e.target} lb` : ""}${e.sets.some((q) => q.done) ? `, ${e.sets.filter((q) => q.done).length} done` : ""}</span></span><span class="chev">${I.chev}</span></button>`;
+  const rowD = ({ e, i }) => { const best = e.sets.filter((q) => q.w > 0).sort((p, q) => L.e1rm(+q.w, +q.r) - L.e1rm(+p.w, +p.r))[0]; return `<button class="r" data-act="w-jump" data-i="${i}"><span class="okdot">${I.check}</span><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">${e.sets.length} sets${best ? `, best ${best.w}×${best.r}` : ""}${e.sets.some((q) => q.pr) ? ", new best" : ""}</span></span><span class="chev">${I.chev}</span></button>`; };
+  sheet(`<h2 style="font-size:28px;margin-bottom:4px">${esc(a.title)}</h2><p class="fog sm" style="margin-bottom:6px">${setsDone(a)} of ${setsAll(a)} sets done</p>
+    ${left.length ? `<div class="sec">Up next</div><div class="list upnext">${left.map(rowL).join("")}</div>` : ""}
+    ${fin.length ? `<div class="sec">Done</div><div class="list donelist">${fin.map(rowD).join("")}</div>` : ""}
+    <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
+}
+function notesSheet() {
+  const a = get().active;
+  sheet(`<h2 style="font-size:28px;margin-bottom:8px">Today's adjustments</h2><div class="list wnotes">${a.notes.map(noteHTML).join("")}</div><div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
+}
+// Atlas's why for this lift, plus the full last-time numbers and what Rep predicts: the reading you do between sets, not during one
+function whySheet(i) {
+  const a = get().active, e = a.ex[i], cur = e.sets.findIndex((q) => !q.done), sp = cur >= 0 ? setPlan(e, cur) : { w: e.target || "", r: "" };
+  const cue = liftCue(e), why = leadSplit((e.why || "").replace(/^Atlas:\s*/, "").trim())[0], tip = cue && cue !== why ? cue : "";
+  const ps = e.prev?.sets || [];
+  sheet(`<div class="nk">${esc(e.name)}</div><h2 style="font-size:28px;margin:2px 0 12px">Why this weight</h2>
+    ${why || tip || e.note ? `<p class="cue big"><span class="breath" aria-hidden="true"></span><span><b class="cue-k">Atlas</b> ${esc([why, tip].filter(Boolean).join(" ") || e.note)}</span></p>` : ""}
+    <dl class="meaning">
+      <div><dt>Today</dt><dd>${sp.w ? `${sp.w} lb for ${repsTxt(e)} reps` : `${repsTxt(e)} reps`}${e.rir ? `, ${esc(String(e.rir).replace(/(\d)-(\d)/g, "$1–$2"))} reps in reserve` : ""}${e.rest ? `, rest ${mmss(e.rest)}` : ""}.</dd></div>
+      ${ps.length ? `<div><dt>${esc(whenLabel(e.prev.date))}</dt><dd class="plate">${factsLast(ps)}</dd></div>` : ""}
+      ${sp.pred != null && sp.w ? `<div><dt>Prediction</dt><dd>${predLine(e, sp.w, sp.pred)}</dd></div>` : ""}
+    </dl>
+    <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
+}
 const EFF = [["easy", "Easy"], ["solid", "Solid"], ["hard", "Hard"], ["max", "All-out"]];
 function exHTML(e, i) {
   const a = get().active, cur = e.sets.findIndex((q) => !q.done), sp = cur >= 0 ? setPlan(e, cur) : { w: e.target || "", r: "" };
@@ -411,25 +440,23 @@ function exHTML(e, i) {
   const pm = e.bar && tw ? B.plateMath(tw) : null;
   const wu = e.bar && tw && !e.sets.some((q) => q.done) ? B.warmups(tw) : [], wd = (a.wu || {})[i] || [];
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
-  const last = e.prev ? e.prev.sets.map((q) => `${q.w || "BW"}×${q.r}`).join(", ") : "";
-  const cue = liftCue(e), why = [e.why, cue].filter(Boolean).join(" ");
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
     : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="Weight ${tw || "not set"} lb, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">Weight</span>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
-</div><div class="gm">${gmLine(e, sp)}</div>`;
+</div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
     const lab = s.done ? (simple ? I.check : `${s.w ? `${s.w}<small>×</small>` : ""}${s.r}`) : simple ? j + 1 : `${j + 1}`;
     return `<button class="tok plate ${st} ${s.pr ? "pr" : ""} ${s.rpe ? `e-${s.rpe}` : ""}" data-act="set-tap" data-i="${i}" data-j="${j}" style="--k:${j}" aria-label="Set ${j + 1}${s.done ? `, ${s.w} by ${s.r}, done` : ""}">${s.pr ? `<em>PR</em>` : ""}${lab}</button>`;
   }).join("");
   return `<section class="ex now ${ssTop ? "ss-top" : ""} ${ssBot ? "ss-bot" : ""}" id="ex${i}">
-    <div class="exhead"><div class="nk">${ssTop || ssBot ? `<span class="sstag">Superset, alternate sets</span>` : `Exercise ${i + 1} of ${a.ex.length}`}</div><button class="more" data-act="ex-more" data-i="${i}" aria-label="More for ${esc(e.name)}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
-    <h3 class="exname"><button data-act="ex-info" data-v="${esc(e.id)}">${esc(e.name)}</button></h3>
+    ${ssTop || ssBot ? `<span class="sstag">Superset, alternate sets</span>` : ""}
+    <div class="exhead"><h3 class="exname"><button data-act="ex-info" data-v="${esc(e.id)}">${esc(e.name)}</button></h3><button class="more" data-act="ex-more" data-i="${i}" aria-label="More for ${esc(e.name)}"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
     ${nums}
+    <div class="toks" role="group" aria-label="Sets">${tokens}</div>
     ${pm ? `<button class="loadrow" data-act="plates" data-v="${tw}" aria-label="Plates for ${tw} lb">${plateGlyphs(pm.side)}<span class="grow">${pm.side.length ? "each side" : ""}${pm.exact ? "" : `<br><span class="warnline">Closest you can load is ${pm.lower} lb</span>`}</span><span class="chev">${I.chev}</span></button>` : ""}
-    ${factsHTML(e, tw, sp, cue)}
-    ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}
-    <div class="toks" role="group" aria-label="Sets">${tokens}</div></section>`;
+    ${factsHTML(e, i)}
+    ${wu.length ? `<div class="warm"><span class="wl">Warm up</span><div class="wchips">${wu.map((w, k) => `<button class="wchip ${wd[k] ? "on" : ""}" data-act="wu" data-i="${i}" data-k="${k}" aria-pressed="${!!wd[k]}"><b class="plate">${w.w}</b><span>×${w.r}</span></button>`).join("")}</div></div>` : ""}</section>`;
 }
 // When you last did it, in words: "Monday" this week, "Last week, Thu", or a date further back.
 function whenLabel(d) {
@@ -440,21 +467,19 @@ function whenLabel(d) {
   if (wk(d) === iso(prevMon)) return `Last week, ${fmt(d, { weekday: "short" })}`;
   return fmt(d, { month: "short", day: "numeric" });
 }
-// Last time and today's prediction as two small number tiles, then one short line from Atlas. Never a paragraph.
-function factsHTML(e, w, sp, cue) {
-  const ps = e.prev?.sets || [], sameW = ps.length && ps.every((q) => +q.w === +ps[0].w);
-  const lastV = !ps.length ? "" : sameW ? `${ps[0].w || "BW"}<small>×</small>${ps.map((q) => q.r).join(", ")}` : ps.map((q) => `${q.w || "BW"}×${q.r}`).join(", ");
-  // Atlas says one thing: what to do with this lift this week and why. The weight and reps are already the big numbers above.
-  const line = leadSplit((e.why || cue || e.note || "").replace(/^Atlas:\s*/, "").trim())[0];
-  if (!lastV && !line) return "";
-  return `${lastV ? `<div class="lastln"><span>${whenLabel(e.prev.date)}</span><b class="plate">${lastV}</b></div>` : ""}
-    ${line ? `<p class="cue"><span class="breath" aria-hidden="true"></span><span><b class="cue-k">Atlas</b> ${esc(line)}</span></p>` : ""}`;
+// One quiet line: what you did last time. If Atlas has something to say about this lift, a breathing orb at the end
+// opens it (with the prediction and the full numbers). The plan itself is already the big numbers above.
+const factsLast = (ps) => !ps.length ? "" : ps.every((q) => +q.w === +ps[0].w) ? `${ps[0].w || "BW"}<small>×</small>${ps.map((q) => q.r).join(", ")}` : ps.map((q) => `${q.w || "BW"}×${q.r}`).join(", ");
+function factsHTML(e, i) {
+  const ps = e.prev?.sets || [], lastV = factsLast(ps);
+  const hasWhy = !!(e.why || liftCue(e) || e.note);
+  if (!lastV && !hasWhy) return "";
+  return `<button class="lastln" data-act="ex-why" data-i="${i}" aria-label="${lastV ? `${esc(whenLabel(e.prev.date))}: ${esc(ps.map((q) => `${q.w || "BW"} by ${q.r}`).join(", "))}. ` : ""}Why this weight">
+    <span class="lk">${lastV ? esc(whenLabel(e.prev.date)) : "Why this weight"}</span>${lastV ? `<b class="plate">${lastV}</b>` : ""}${hasWhy ? `<span class="breath" aria-hidden="true"></span>` : `<span class="chev">${I.chev}</span>`}</button>`;
 }
 // Under the big numbers: the rep range, what Rep predicts you'll get (only when it says something the range doesn't), and the rest.
-function gmLine(e, sp) {
-  const hi = L.topRep(e.reps), lo = L.lowRep(e.reps), p = sp?.pred;
-  const tag = p == null ? "" : p > hi + 1 ? ", and you're past it, so this weight should go up soon" : lo && p < lo ? ", and you're under it, so going lighter is fine" : "";
-  return `Aim for ${repsTxt(e)} reps${tag}${e.rest ? `. Rest ${mmss(e.rest)}` : ""}.`;
+function gmLine(e) {
+  return `${repsTxt(e)} reps${e.rest ? `, rest ${mmss(e.rest)}` : ""}`;
 }
 // "Predicted 9 reps at 135 today": from your recent bests on this lift, adjusted for this morning's readiness
 function predLine(e, w, pred) {
@@ -498,11 +523,9 @@ function pace(a) {
 }
 function paceHTML(a, done, all) {
   const p = pace(a), mins = (s) => Math.max(1, Math.round(Math.abs(s) / 60));
-  if (p.diff == null) return `<span class="fog">${done} of ${all} sets</span>`;
-  const left = p.left ? `, ${mins(p.left)} min left` : "";
-  if (Math.abs(p.diff) < 90) return `<span class="pace on">On pace${left}</span>`;
-  const short = p.left ? `, ${mins(p.left)} left` : "";
-  return p.diff > 0 ? `<span class="pace behind">${mins(p.diff)} min behind${short}</span>` : `<span class="pace ahead">${mins(p.diff)} min ahead${short}</span>`;
+  if (p.diff == null) return "";
+  if (Math.abs(p.diff) < 90) return `<span class="pace on">On pace</span>`;
+  return p.diff > 0 ? `<span class="pace behind">${mins(p.diff)} min behind</span>` : `<span class="pace ahead">${mins(p.diff)} min ahead</span>`;
 }
 let clockT;
 after.workout = () => { updDock(); clearInterval(clockT); clockT = setInterval(() => { const c = $("#clock"), a = get().active; if (!c || !a) return clearInterval(clockT); c.textContent = mmss((Date.now() - a.startedAt) / 1000); }, 1000); };
@@ -1724,6 +1747,10 @@ document.addEventListener("click", (ev) => {
     case "plates": if ($("#scrim")) { closeSheet(); setTimeout(() => plateSheet(v), 230); } else plateSheet(v); break;
     case "pl-adj": plateStep(+v); haptic(); reSheet("#plateBody", plateHTML()); break;
     case "pl-set": plateW = +v; reSheet("#plateBody", plateHTML()); break;
+    case "w-plan": workoutSheet(); break;
+    case "w-notes": notesSheet(); break;
+    case "ex-why": whySheet(+el.dataset.i); break;
+    case "w-jump": D.active.focus = +el.dataset.i; save(); closeSheet(); render(); app.querySelector(".ex.now")?.classList.add("arrive"); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); break;
     case "focus": D.active.focus = +el.dataset.i; save(); render(); app.querySelector(".ex.now")?.classList.add("arrive"); scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); break;
     case "wu": { const i = +el.dataset.i, k = +el.dataset.k; D.active.wu = { ...(D.active.wu || {}) }; const arr = [...(D.active.wu[i] || [])]; arr[k] = !arr[k]; D.active.wu[i] = arr; el.classList.toggle("on", arr[k]); el.setAttribute("aria-pressed", arr[k]); if (arr[k]) haptic(); save(); break; }
     case "w-finish": finishSheet(); break;
