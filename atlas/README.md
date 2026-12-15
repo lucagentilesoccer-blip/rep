@@ -13,6 +13,9 @@ On Windows it runs at sign-in through a Task Scheduler task called "Rep Atlas" t
 ## What Atlas learns
 - Rep sends a learned summary of your whole history with every sync (`learn`, made by `js/learn.js`): each lift's profile, which health numbers move your lifting, bodyweight, food, sleep, habits, and how Atlas's applied changes turned out.
 - The worker keeps a notebook next to it, `notebook.json` (on this computer only): what it believes about you with the evidence, what you told it to remember, and predictions for the week that it grades the next Sunday. Delete the file to start fresh.
+- It also keeps a one-line note of each past chat, and anything it said it would check on (like how your hip feels after a game), and asks about it on that day.
+- After each workout syncs it writes a short debrief and says whether its own cues were right.
+- A copy of the notebook goes to the Atlas tab under "What I remember", where you can see why Atlas believes each thing and forget anything that's wrong. `state.json` keeps what Atlas said in the last two weeks so it doesn't repeat itself.
 - Atlas still never changes anything on its own. Every change is a button you tap Apply on.
 
 ## Updating the worker
