@@ -23,7 +23,7 @@ const shot = async (name, full = true) => {
   await page.waitForTimeout(900);
   const file = `${OUT}${String(++n).padStart(2, "0")}-${name}.png`;
   await page.screenshot({ path: file, fullPage: full });
-  console.log("shot", file);
+  console.log(process.env.CI ? `::notice title=Screen ${n}::${name}` : `shot ${file}`);
 };
 const visible = async (sel) => { const l = page.locator(sel).first(); return (await l.count()) && (await l.isVisible()) ? l : null; };
 const tap = async (sel) => { const l = await visible(sel); if (!l) return false; await l.click(); await page.waitForTimeout(350); return true; };
@@ -51,6 +51,8 @@ for (let i = 0; i < 6; i++) {
   await tap('#rest [data-act=rest-skip]');
   if (i === 1) await shot("workout-mid", false);
 }
+const logged = await page.locator('.tok[aria-label$=", done"]').count();
+console.log(`${process.env.CI ? "::notice title=Workout::" : ""}set tokens marked done: ${logged}`);
 await shot("workout-after-sets");
 if (await tap('[data-act=w-finish]')) {
   await shot("finish-sheet", false);
@@ -58,6 +60,9 @@ if (await tap('[data-act=w-finish]')) {
   await page.waitForTimeout(800);
   await shot("after-save", false);
 }
+const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem("rep.v1") || "{}").sessions || []).length);
+console.log(`${process.env.CI ? "::notice title=Saved::" : ""}workouts saved on the phone: ${saved}`);
+if (!saved) errors.push("the workout was not saved");
 
 for (const tab of ["today", "body", "progress", "coach"]) {
   await page.goto(BASE + "#" + tab);

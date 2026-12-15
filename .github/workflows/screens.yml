@@ -3,14 +3,14 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # only to push the pictures to the "screens" branch
 jobs:
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install Playwright
@@ -22,9 +22,22 @@ jobs:
           python3 -m http.server 8765 >/dev/null 2>&1 &
           sleep 1
           node tests/screens.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: rep-screens
           path: tests/shots/
           retention-days: 14
+      # The newest run's pictures also go to the "screens" branch, so they can be opened on GitHub without downloading.
+      - name: Publish pictures to the screens branch
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          cd tests/shots
+          git init -q -b screens
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Screens for PR $PR at ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" screens:screens
