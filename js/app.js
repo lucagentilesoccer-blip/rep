@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.13.2";
+const VERSION = "8.13.3";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -104,6 +104,8 @@ function countUp(root) {
 const hhmm = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
 const clockOf = (mins) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+// the last lift saved on a day the plan has no lift (a "Train anyway" or different workout)
+const extraLift = (date) => { const P = plan(); return get().sessions.filter((q) => q.date === date && P.sessions[q.key]?.kind === "lift").pop()?.key || null; };
 function dayNodes(date) {
   const P = plan(), day = L.dayPlan(date), s = get().settings, R = s.reminders || {}, nodes = [];
   const checksDone = (key) => { const S = P.sessions[key]; return S ? (get().checks[`${date}:${key}`] || []).length >= S.ex.length : false; };
@@ -113,6 +115,7 @@ function dayNodes(date) {
   if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
   else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
   else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
+  else if (extraLift(date)) nodes.push({ kind: "lift", key: extraLift(date), at: liftAt, label: day.weekend ? "Today" : "After school", done: true }); // trained on a rest day: show what you did, not "Rest day"
   else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
@@ -178,7 +181,7 @@ function nodeHTML(n, date, ctx) {
     if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
     const logged = n.done && get().sessions.filter((q) => q.date === date && q.key === n.key).pop();
-    if (logged) return `<div class="nk"><span class="stamp">Done today</span></div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${doneBodyHTML(logged)}
+    if (logged) return `<div class="nk"><span class="stamp">Done today</span></div><!--card--><div class="liftcard">${mastHTML(ctx.w?.title || P.sessions[n.key].title)}${doneBodyHTML(logged)}
       <button class="link" data-act="checkin" data-key="${n.key}">Log another session</button><button class="link" data-act="other-workouts">Do a different workout</button></div>`;
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase, `
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
