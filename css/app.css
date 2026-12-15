@@ -585,7 +585,7 @@ body[data-view=settings] .r .s { font-size: 14px; }
 .node.done::before { background: linear-gradient(rgba(61, 219, 180, .5), rgba(255, 255, 255, .1)); }
 .node.now .dot { background: var(--chalk); border-color: var(--chalk); box-shadow: 0 0 0 5px rgba(245, 243, 238, .12), 0 0 20px rgba(245, 243, 238, .45); }
 .node.now time { color: var(--chalk); }
-.node.past .nb { opacity: .55; }
+.node.past .nb { opacity: .75; }
 .nb { min-width: 0; }
 .nk { font-size: 13px; font-weight: 600; color: var(--fog); min-height: 22px; display: flex; align-items: center; }
 .nt { font-size: 19px; font-weight: 650; letter-spacing: -.01em; margin-top: 1px; }
@@ -702,7 +702,7 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 .logbtn { width: 100%; min-height: 66px; justify-content: space-between; padding: 0 24px; box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .7); }
 .logbtn .lk { font-size: 16px; font-weight: 650; }
 .logbtn .lv { font-size: 26px; }
-.logbtn .lv small { font-size: 16px; opacity: .55; }
+.logbtn .lv small { font-size: 16px; opacity: .64; }
 /* plates sheet: one side of the bar, to scale */
 .pltop { text-align: center; }
 .pltotal { font-size: 64px; min-width: 170px; text-align: center; }
@@ -818,7 +818,7 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 .ex.now.arrive .toks .tok { animation: arrive2 .5s var(--out) both; animation-delay: calc(.15s + var(--k) * 45ms); }
 @keyframes arrive2 { from { opacity: 0; transform: translateY(18px); } }
 /* the log button */
-.logbtn .lk small { display: block; font-size: 12.5px; font-weight: 600; opacity: .5; margin-top: 1px; text-align: left; }
+.logbtn .lk small { display: block; font-size: 12.5px; font-weight: 600; opacity: .64; margin-top: 1px; text-align: left; }
 .logbtn .lk { text-align: left; line-height: 1.15; }
 .logbtn { transition: transform .18s var(--spring), box-shadow .2s; }
 .logbtn:active { transform: scale(.97); }
@@ -1086,7 +1086,7 @@ html { touch-action: manipulation; }
 .amhello b { color: var(--chalk); font-weight: 650; }
 .btn.big { min-height: 64px; font-size: 18px; border-radius: 999px; }
 .rfstart { display: grid; place-items: center; gap: 1px; line-height: 1.15; margin-bottom: 8px; }
-.rfstart small { font-size: 12.5px; font-weight: 550; opacity: .55; }
+.rfstart small { font-size: 12.5px; font-weight: 550; opacity: .64; }
 .amdone { display: flex; gap: 10px; align-items: center; margin: 4px 4px 10px; color: var(--fresh); font-weight: 600; }
 .amdone svg { width: 20px; height: 20px; }
 .rflow { min-height: calc(100dvh - 40px); display: flex; flex-direction: column; }
@@ -1300,6 +1300,7 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 /* Nothing readable under 12px. */
 .hbars small, .hbars em { font-size: 12px; }
 .eaxis, .htimes { font-size: 12px; }
+.set.pr .n, .lifts .wt small, .vitals .v small, .sparts b small { font-size: 12px; }
 /* Today: length switch and Start sit under the headline, the lifts follow */
 .liftcard .meta + .seg { margin-top: 16px; }
 .liftcard .seg + .btn { margin-bottom: 4px; }
