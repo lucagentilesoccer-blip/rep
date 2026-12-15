@@ -27,8 +27,12 @@ function outgoing() {
   const D = get(), { syncKey, ...settings } = D.settings;
   const todayLift = D.digest || null;
   let widget = null; try { widget = widgetSource?.() || null; } catch {}
-  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, widget, tweaks: D.tweaks, v: 1 };
+  let learn = null; try { learn = learnSource?.() || null; } catch {}
+  return { sessions: D.sessions, checks: D.checks, checkins: D.checkins, loads: D.loads, weights: D.weights, planOverride: D.planOverride, settings, digest: todayLift, widget, learn, tweaks: D.tweaks, v: 1 };
 }
+// what Rep has learned from your whole history (js/learn.js), for Atlas on your computer
+let learnSource = null;
+export const setLearnSource = (fn) => (learnSource = fn);
 // the Home Screen widget reads a small summary the app keeps fresh (set from app.js, which knows the training logic)
 let widgetSource = null;
 export const setWidgetSource = (fn) => (widgetSource = fn);

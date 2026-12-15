@@ -18,7 +18,7 @@ const CFG = JSON.parse(readFileSync(join(HERE, "config.json"), "utf8"));
 const API = "https://yifgdxcmcaiqnojtqzft.supabase.co/rest/v1/rpc/";
 const APIKEY = "sb_publishable_SAcDe3rORrvObMdXpgpFnA_rxwhNtkz";
 const SITE = "https://lucagentilesoccer-blip.github.io/rep/";
-const STATE = join(HERE, "state.json"), LOG = join(HERE, "worker.log");
+const STATE = join(HERE, "state.json"), LOG = join(HERE, "worker.log"), NOTEBOOK = join(HERE, "notebook.json");
 
 const log = (...a) => {
   try { if (existsSync(LOG) && statSync(LOG).size > 512e3) renameSync(LOG, LOG + ".old"); } catch {}
@@ -26,6 +26,21 @@ const log = (...a) => {
 };
 const state = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {};
 const saveState = () => writeFileSync(STATE, JSON.stringify(state, null, 2));
+
+// ── Atlas's notebook: what it has learned about you, kept on this computer ──
+// facts: patterns it believes, each with the evidence and how sure it is (low, medium, high), or "told" when you said it.
+// bets: predictions for the coming week, graded against what actually happened the next Sunday. Grading its own bets
+// is how Atlas finds out which of its beliefs hold up.
+const loadNotebook = () => { try { return existsSync(NOTEBOOK) ? JSON.parse(readFileSync(NOTEBOOK, "utf8")) : null; } catch { return null; } };
+let notebook = loadNotebook() || { updated: null, facts: [], bets: [], graded: [] };
+const saveNotebook = () => writeFileSync(NOTEBOOK, JSON.stringify(notebook, null, 2));
+function notebookText() {
+  const f = (notebook.facts || []).map((x) => `- ${x.t} [${x.conf}${x.ev ? `; evidence: ${x.ev}` : ""}${x.since ? `; since ${x.since}` : ""}]`);
+  const b = (notebook.bets || []).map((x) => `- ${x.t} (made ${x.made}, check ${x.due})`);
+  const g = (notebook.graded || []).slice(-6).map((x) => `- ${x.hit ? "Right" : "Wrong"}: ${x.t}. ${x.result || ""}`);
+  return [`What you've learned about this person${notebook.updated ? ` (last updated ${notebook.updated})` : ""}:\n${f.join("\n") || "(nothing yet)"}`,
+    `Your open predictions:\n${b.join("\n") || "(none)"}`, `Your recent predictions, graded:\n${g.join("\n") || "(none yet)"}`].join("\n\n");
+}
 
 async function rpc(fn, args) {
   const r = await fetch(API + fn, { method: "POST", headers: { apikey: APIKEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
@@ -51,12 +66,37 @@ const isoLocal = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 const daysAgo = (n) => isoLocal(new Date(Date.now() - n * 864e5));
 const hm = (m) => (m ? `${Math.floor(m / 60)}h${pad(Math.round(m % 60))}` : "?");
 
+// What the app learned from your full history (js/learn.js), turned into lines Atlas can read
+function learnedText(L) {
+  if (!L) return "(the app hasn't sent its learned summary yet; update Rep on the phone)";
+  const sgn = (v) => (v == null ? "?" : `${v >= 0 ? "+" : ""}${v}`);
+  const lifts = (L.lifts || []).map((x) => `- ${x.n} (range ${x.range}, ${x.sessions} sessions since ${x.since}): last ${x.last}; est. max ${x.e1rm} lb, 4 wk ${sgn(x.ch4)}, 12 wk ${sgn(x.ch12)}`
+    + `${x.perWeekPct != null ? `, trend ${sgn(x.perWeekPct)}%/week` : ""}; best ${x.best.e1rm} on ${x.best.date}${x.best.sessionsSince ? ` (${x.best.sessionsSince} sessions ago)` : ""}`
+    + `${x.topHit ? `; top of range on every set ${x.topHit} recent sessions` : ""}${x.jumps ? `; weight jumps held ${x.jumps.held}/${x.jumps.tried}${x.jumps.stuck.length ? ` (missed after ${x.jumps.stuck.join(", ")})` : ""}` : ""}`
+    + `${x.dropoff != null ? `; loses ${x.dropoff} reps first to last set` : ""}${x.effort ? `; effort tags easy ${x.effort.easy}, solid ${x.effort.solid}, hard ${x.effort.hard}, all-out ${x.effort.max}` : ""}`
+    + `${x.predMiss ? `; Rep's rep predictions run ${sgn(x.predMiss.reps)} reps off (${x.predMiss.sets} sets)` : ""}${x.stalled ? "; STALLED" : ""}`);
+  const links = (L.links || []).map((l) => `- ${l.label}: above ${l.split}${l.unit} the user lifts ${sgn(l.diffPct)}% vs below (${l.days} lift days, r ${l.r}, ${l.strength === "clear" ? "clear pattern" : l.strength === "hint" ? "possible pattern" : "no real effect"})`);
+  const b = L.body, f = L.fuel, sl = L.sleep, h = L.habits, a = L.advice;
+  const wd = Object.entries(h?.byWeekday || {}).map(([k, x]) => `${k} ${x.done}/${x.planned}`).join(", ");
+  return [
+    `LIFT PROFILES (full history)\n${lifts.join("\n") || "(not enough lifts yet)"}`,
+    `WHAT MOVES THEIR LIFTING (the user's own ${L.liftDays} lift days; strength vs their usual on each lift, split at the middle value; correlation, not proof)\n${links.join("\n") || "(needs 8+ lift days with the number)"}`,
+    `BODY: ${b ? `${b.now} lb (${b.at}), ${sgn(b.perWeek4)} lb/week over 4 weeks, ${sgn(b.perWeek12)} over 12 (${b.entries} weigh-ins)` : "(no weigh-ins)"}`,
+    `FUEL, last 14 days: ${f ? `protein ${f.protein ?? "?"} g/day on ${f.proteinDays} logged days (target ${(f.proteinTarget || []).join("-")}), calories ${f.kcal ?? "?"} on ${f.kcalDays} days, steps ${f.steps ?? "?"}, active energy ${f.activeKcal ?? "?"} kcal` : "?"}`,
+    `SLEEP, last 14 nights: ${sl ? `avg ${sl.avgH} h (target ${sl.targetH}), ${sl.nightsOnTarget}/${sl.nights} on target${sl.deep != null ? `, deep ${sl.deep} min, REM ${sl.rem} min` : ""}${sl.wakeups != null ? `, ${sl.wakeups} wake-ups` : ""}${sl.bedtimeSpreadMin != null ? `, bedtime varies ±${sl.bedtimeSpreadMin} min` : ""}` : "(none)"}`,
+    `HABITS: lifts per week, last 8 weeks oldest first: ${(h?.liftsPerWeek8 || []).join(", ")}; streak ${h?.streak ?? 0} weeks; planned lift days done by weekday (8 weeks): ${wd || "?"}; sore areas, 30 days: ${Object.entries(h?.soreAreas30 || {}).map(([k, v]) => `${k} ${v}x`).join(", ") || "none"}`,
+    `HOW YOUR ADVICE TURNED OUT: ${a ? `${a.days} days with changes the user applied, trained on ${a.trained}; weight changes landed in range ${a.weight.held}/${a.weight.n}${a.weight.skipped ? ` (${a.weight.skipped} not used)` : ""}; swaps ${a.swaps}, drops ${a.drops}${a.recent.length ? `\n${a.recent.map((x) => `- ${x}`).join("\n")}` : ""}${a.predictions ? `\nRep's rep predictions: ${a.predictions.within1}% within 1 rep (recent ${a.predictions.recent}%, earlier ${a.predictions.earlier}%), avg miss ${a.predictions.avgMiss} over ${a.predictions.sets} sets` : ""}` : "?"}`,
+  ].join("\n\n");
+}
+
 async function brief(w) {
   const D = w.data || {}, P = await planOf(D), wid = D.widget || {}, today = isoLocal();
   const sessions = (D.sessions || []).filter((s) => s.date >= daysAgo(28)).slice(-14).map((s) =>
     `${s.date} ${s.title}: ` + (s.ex || []).filter((e) => e.sets?.some((q) => q.done)).map((e) =>
       `${e.name} ${e.sets.filter((q) => q.done).map((q) => `${q.w ? q.w + "x" : ""}${q.r}${q.rpe ? `(${q.rpe})` : ""}`).join(" ")}`).join("; "));
-  const health = (w.health || []).slice(-14).map((h) => `${h.date}: sleep ${hm(h.sleep)}${h.hrv ? `, HRV ${Math.round(h.hrv)}` : ""}${h.rhr ? `, RHR ${Math.round(h.rhr)}` : ""}${h.protein ? `, protein ${Math.round(h.protein)} g` : ""}`);
+  const health = (w.health || []).slice(-14).map((h) => `${h.date}: sleep ${hm(h.sleep)}${h.hrv ? `, HRV ${Math.round(h.hrv)}` : ""}${h.rhr ? `, RHR ${Math.round(h.rhr)}` : ""}${h.protein ? `, protein ${Math.round(h.protein)} g` : ""}${h.kcal ? `, ${Math.round(h.kcal)} kcal eaten` : ""}${h.steps ? `, ${Math.round(h.steps)} steps` : ""}`);
+  const weights = (D.weights || []).filter((x) => x.date >= daysAgo(28)).sort((a, b) => (a.date < b.date ? -1 : 1)).map((x) => `${x.date} ${x.lb} lb`);
+  const notes = (w.notes || []).filter((n) => n.topic !== "lift" && n.topic !== "cards").slice(0, 6).map((n) => `${String(n.at).slice(0, 10)} ${n.topic}: ${n.body}`);
   const checkins = (D.checkins || []).filter((c) => c.date >= daysAgo(10)).map((c) => `${c.date}: soreness ${c.level}/10${c.areas?.length ? ` in ${c.areas.join(", ")}` : ""}`);
   const loads = (D.loads || []).filter((l) => l.date >= daysAgo(10)).map((l) => `${l.date}: ${l.title || "practice/game"} ${l.min} min at ${l.rpe}/10`);
   const sched = (w.schedule || []).map((e) => `${new Date(e.start).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${e.kind}: ${e.title || ""}`);
@@ -77,6 +117,10 @@ async function brief(w) {
     `FORECAST (from Watch data and the user's own history): ${wid.forecast ? `strength today ${wid.forecast.strengthPct ?? "?"}% vs usual (${wid.forecast.learnedFrom >= 6 ? `learned from ${wid.forecast.learnedFrom} lift days` : "starting guess, not learned yet"}); tomorrow's readiness ${wid.forecast.tomorrowUsual ?? "?"} with usual sleep, ${wid.forecast.tomorrowWithTargetSleep ?? "?"} with target sleep` : "(none yet)"}`,
     `STRENGTH (estimated max, 4-week change): ${(wid.strength || []).map((x) => `${x.n} ${x.now} lb (${x.ch >= 0 ? "+" : ""}${x.ch})`).join(", ") || "(not enough data)"}`,
     `PROGRAM SESSIONS: ${sessionsList.join(" | ")}`,
+    `BODYWEIGHT, last 4 weeks: ${weights.join(", ") || "(none logged)"}`,
+    learnedText(D.learn),
+    `YOUR NOTEBOOK\n${notebookText()}`,
+    `WHAT YOU SAID RECENTLY (your own notes)\n${notes.join("\n") || "(none)"}`,
     `EQUIPMENT: bar ${D.settings?.bar ?? 35} lb, plates ${(D.settings?.plates || []).join("/")} lb, dumbbells ${(D.settings?.dumbbells || [5, 8, 10, 20]).join("/")} lb per hand.`,
   ].join("\n\n");
 }
@@ -85,11 +129,17 @@ const RULES = `You are Atlas, the coach inside Rep, a personal strength-training
 Write like a good coach texting: short, plain, warm, specific to the data. Briefly explain the why. No hype, no emoji, no em dashes.
 Use the brief below. Never invent numbers that aren't in it. If data is missing, say what would help.
 Safety: follow every injury, PT rule and limit in ABOUT ME. Never push through sharp or pinching pain;
-suggest a swap or skipping the exercise and checking with a physical therapist. You are not a doctor; don't diagnose.`;
+suggest a swap or skipping the exercise and checking with a physical therapist. You are not a doctor; don't diagnose.
+You learn: the brief has the user's full history (lift profiles, what moves their lifting, body, fuel, sleep, habits), how your own
+advice turned out, and your notebook. Build on what you've learned and say so in a few words ("your incline stalls when
+you jump 10 lb, so add reps first"). Treat health links as tendencies in their data, not causes, and say how many days
+they rest on when it's fewer than 12. Never change anything yourself: every change is an action the user taps Apply on.`;
 
 const ACTIONS = `Reply with ONLY a JSON object, no other text:
 {"reply": "<your message>",
- "actions": [ ...optional, only when the user asks to change or log something, or a change is clearly needed... ]}
+ "actions": [ ...optional, only when the user asks to change or log something, or a change is clearly needed... ],
+ "remember": [ ...optional, only facts the user tells you about themselves that should change future coaching, in a few words each ],
+ "forget": [ ...optional, the exact notebook lines the user asks you to forget or says are wrong ]}
 How the reply looks in the app:
 - Open with the answer in 1 or 2 short sentences (under 35 words). For a quick question, that's the whole reply. Never write a paragraph longer than 2 sentences.
 - For a plan, a review or advice about several lifts, follow with sections. Each starts with "## <short title>" on its own line
@@ -124,6 +174,14 @@ async function answer(m, w) {
   const prompt = `${ACTIONS}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== RECENT CHAT ===\n${thread || "(new conversation)"}\n\n=== NEW MESSAGE ===\nUser: ${m.body}`;
   const raw = await runClaude(prompt), j = parseJSON(raw);
   const reply = j?.reply || raw.trim(), actions = Array.isArray(j?.actions) && j.actions.length ? j.actions : null;
+  // things the user told you about themselves go straight into the notebook
+  const strs = (x) => (Array.isArray(x) ? x : []).filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim().slice(0, 200)).slice(0, 3);
+  const told = strs(j?.remember), forget = strs(j?.forget).map((t) => t.toLowerCase());
+  if (told.length || forget.length) {
+    notebook.facts = (notebook.facts || []).filter((f) => !forget.some((t) => f.t.toLowerCase().includes(t) || t.includes(f.t.toLowerCase())));
+    for (const t of told) notebook.facts = [...notebook.facts.filter((f) => f.t !== t), { t, conf: "told", since: isoLocal() }];
+    notebook.facts = notebook.facts.slice(-24); saveNotebook(); log("notebook from chat", told.length, "added", forget.length, "forgotten");
+  }
   await rpc("atlas_reply", { p_token: CFG.token, p_reply_to: m.id, p_body: reply.slice(0, 4000), p_actions: actions });
   log("answered", m.id, actions ? `with ${actions.length} action(s)` : "");
 }
@@ -131,7 +189,7 @@ async function answer(m, w) {
 // ── insights: each morning a line for Today, Body and Progress; a check-in on Sunday evening ──
 async function insights(w, kind) {
   const ask = kind === "week"
-    ? `Write my weekly check-in. Review this week against the plan: lifts done, progress on main lifts, sleep, soreness, practices and games. Then say what to change next week, if anything. 4 to 7 short sentences or '- ' lines.`
+    ? `Write my weekly check-in. Review this week against the plan: lifts done, progress on main lifts, sleep, soreness, practices and games. Then say what you learned about me this week (from your notebook and how last week's predictions did), and what to change next week, if anything. 4 to 7 short sentences or '- ' lines.`
     : `Write three short insights, one for each screen of my app. Each is 1 or 2 sentences, specific to my data, with the why.
 - "today": what matters most for today's training. First sentence under 12 words and punchy (it's shown as a headline);
   at most one more short sentence.
@@ -140,6 +198,7 @@ async function insights(w, kind) {
 - "cards": 2 or 3 insight cards for the Atlas screen, each { "stat": a short number like "+8%", "7h40", "3/5", "unit": 1 word,
   "t": title under 6 words, "d": one line under 16 words with the why or what to do, "tone": "good" | "watch" | "warn" | "info" }.
   Only real patterns from the data (sleep, HRV trend, strain vs recovery, strength trends, consistency). No generic tips.
+  Prefer what you've learned about me (LIFT PROFILES, WHAT MOVES THEIR LIFTING, your notebook) over one-day readings.
 - "lift": if there's a lift today, one short cue per exercise on today's list, shown under it during the workout (under 20 words each:
   what to aim for today given last time, effort and readiness, or a form focus). Keys are the exact exercise names. {} if no lift.`;
   const fmt = kind === "week" ? `Reply with ONLY JSON: {"week": "<text>"}` : `Reply with ONLY JSON: {"today": "...", "body": "...", "progress": "...", "cards": [{"stat": "...", "unit": "...", "t": "...", "d": "...", "tone": "..."}], "lift": {"<exercise name>": "<cue>"}}`;
@@ -150,6 +209,32 @@ async function insights(w, kind) {
     if (text) await rpc("atlas_note", { p_token: CFG.token, p_topic: topic, p_body: text.slice(0, 1200) });
   }
   log("wrote", kind, Object.keys(j).join(","));
+}
+
+// ── weekly: Atlas rewrites its notebook from the evidence, grades last week's predictions, makes new ones ──
+async function learn(w) {
+  const ask = `Update your notebook about the user from the brief. Rules:
+- facts: what you now believe about how the user trains, recovers and responds (rep ranges, weight jumps, which lifts move,
+  what their sleep, HRV, food, soreness and schedule do to their lifting, when they skip). At most 12. Each needs evidence
+  from the brief with numbers ("ev"), and a confidence: low, medium or high. Raise confidence when new data agrees,
+  lower it or drop the fact when it doesn't. Keep every "told" fact (the user said it) unless they contradicted it.
+- graded: check each open prediction whose check date has come against the brief. hit true or false, and one short
+  result line with the real numbers. If the data to check it is missing, say so and set hit false.
+- bets: 1 to 3 new predictions for the coming week that the brief will be able to check next Sunday (a lift's sets
+  and reps, sleep average, lifts done). Specific numbers. "due" is next Sunday's date.`;
+  const fmt = `Reply with ONLY JSON: {"facts":[{"t":"...","ev":"...","conf":"low|medium|high|told","since":"YYYY-MM-DD"}],"graded":[{"t":"...","hit":true,"result":"..."}],"bets":[{"t":"...","due":"YYYY-MM-DD"}]}`;
+  const j = parseJSON(await runClaude(`${fmt}\n\n=== BRIEF ===\n${await brief(w)}\n\n=== TASK ===\n${ask}`));
+  if (!j || !Array.isArray(j.facts)) throw new Error("learn: no JSON");
+  const today = isoLocal(), clean = (s, n) => String(s || "").trim().slice(0, n);
+  // what the user told Atlas stays until they say otherwise, even if the rewrite left it out
+  const told = (notebook.facts || []).filter((f) => f.conf === "told" && !j.facts.some((n) => clean(n?.t, 200) === f.t));
+  notebook = {
+    updated: today,
+    facts: [...told, ...j.facts.filter((f) => f?.t).slice(0, 16).map((f) => ({ t: clean(f.t, 200), ev: clean(f.ev, 200), conf: ["low", "medium", "high", "told"].includes(f.conf) ? f.conf : "low", since: /^\d{4}-\d{2}-\d{2}$/.test(f.since) ? f.since : today }))].slice(0, 24),
+    bets: (Array.isArray(j.bets) ? j.bets : []).filter((b) => b?.t).slice(0, 3).map((b) => ({ t: clean(b.t, 200), due: /^\d{4}-\d{2}-\d{2}$/.test(b.due) ? b.due : daysAgo(-7), made: today })),
+    graded: [...(notebook.graded || []), ...(Array.isArray(j.graded) ? j.graded : []).filter((g) => g?.t).map((g) => ({ t: clean(g.t, 200), hit: !!g.hit, result: clean(g.result, 200), at: today }))].slice(-12),
+  };
+  saveNotebook(); log("notebook updated", notebook.facts.length, "facts");
 }
 
 let busy = false;
@@ -163,7 +248,13 @@ async function tick() {
     }
     const now = new Date(), today = isoLocal(now), hr = now.getHours() + now.getMinutes() / 60;
     if (hr >= 6.5 && state.daily !== today && w.data) { state.daily = today; saveState(); await insights(w, "daily").catch((e) => log("daily failed", e.message)); }
-    if (now.getDay() === 0 && hr >= 19 && state.weekly !== today && w.data) { state.weekly = today; saveState(); await insights(w, "week").catch((e) => log("weekly failed", e.message)); }
+    // first time with the app's learned summary: start the notebook right away instead of waiting for Sunday
+    if (!notebook.updated && w.data?.learn && state.learned !== today) { state.learned = today; saveState(); await learn(w).catch((e) => log("learn failed", e.message)); }
+    if (now.getDay() === 0 && hr >= 19 && state.weekly !== today && w.data) {
+      state.weekly = today; saveState();
+      if (state.learned !== today) { state.learned = today; saveState(); await learn(w).catch((e) => log("learn failed", e.message)); }
+      await insights(w, "week").catch((e) => log("weekly failed", e.message));
+    }
   } catch (e) { log("tick failed", e.message); }
   busy = false;
 }

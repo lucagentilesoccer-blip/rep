@@ -1,3 +1,4 @@
 atlas/config.json
 atlas/state.json
 atlas/*.log*
+atlas/notebook.json

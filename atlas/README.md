@@ -9,3 +9,12 @@ Answers the Atlas chat in Rep using the Claude app (Claude Code) on your own com
 - `config.json` (not in git): `{ "token": "...", "claude": "C:\\...\\claude.cmd" }`. Logs go to `worker.log`.
 
 On Windows it runs at sign-in through a Task Scheduler task called "Rep Atlas" that starts `run.vbs` (hidden window).
+
+## What Atlas learns
+- Rep sends a learned summary of your whole history with every sync (`learn`, made by `js/learn.js`): each lift's profile, which health numbers move your lifting, bodyweight, food, sleep, habits, and how Atlas's applied changes turned out.
+- The worker keeps a notebook next to it, `notebook.json` (on this computer only): what it believes about you with the evidence, what you told it to remember, and predictions for the week that it grades the next Sunday. Delete the file to start fresh.
+- Atlas still never changes anything on its own. Every change is a button you tap Apply on.
+
+## Updating the worker
+Copy `atlas/worker.mjs` from the repo over `%USERPROFILE%\RepAtlas\worker.mjs`, then restart the "Rep Atlas" task in Task Scheduler (or sign out and back in). `config.json` and `state.json` stay as they are.
+
