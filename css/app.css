@@ -1330,3 +1330,55 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .tok.pop::before { animation-duration: .32s; }
 .ex.now.arrive { animation-duration: .4s; }
 .ex.now.leaving { animation-duration: .24s; }
+/* ── Workout, focus pass: only what you need mid-set ───────────────────────────
+   Name, weight × reps, which set you're on, plates, the log button. Last time is one quiet line (its Atlas orb opens
+   the why), the day's notes fold into one line, and the rest of the workout is a tap on the title. */
+.wbar .wttl { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; text-align: left; min-height: 44px; justify-content: center; border-radius: 14px; transition: transform .2s var(--spring); }
+.wbar .wttl:active { transform: scale(.97); }
+.wbar .wttl .ttl { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wbar .clock:empty, .wbar #pace:empty { display: none; }
+.wnote, .wnext { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 4px; margin: 0 0 6px; text-align: left; font-size: 15px; color: var(--chalk); border-radius: 14px; transition: transform .2s var(--spring), background-color .18s; }
+.wnote:active, .wnext:active { transform: scale(.98); background: rgba(255, 255, 255, .05); }
+.wnote .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--iron); }
+.wnote.good .dot, .wnote.fresh .dot { background: var(--fresh); } .wnote.watch .dot, .wnote.steady .dot { background: var(--steady); } .wnote.warn .dot, .wnote.drained .dot { background: var(--drained); }
+.wnote .chev, .wnext .chev { color: var(--dim); }
+.wnext { margin-top: 26px; }
+.wnext > .fog:first-child { flex: none; width: 44px; font-size: 14px; }
+.ex.now { padding-top: 2px; }
+.exhead { align-items: flex-start; gap: 8px; min-height: 0; }
+.exhead .exname { flex: 1; min-width: 0; margin: 0; font-size: 30px; }
+.exhead .more { margin: -4px -8px 0 0; }
+.ex.now .sstag { margin: 0 0 8px; }
+.ex.now .goal { margin-top: 10px; }
+.ex.now .gm { margin-top: 6px; font-size: 14px; }
+.ex.now .toks { margin-top: 16px; }
+.ex.now .loadrow { margin-top: 12px; padding: 8px 12px 8px 12px; min-height: 48px; background: rgba(255, 255, 255, .045); }
+.ex.now .loadrow .grow { font-size: 13.5px; }
+/* last time: plain type on the field, not a tray */
+.ex.now .lastln { width: 100%; align-items: center; justify-content: flex-start; gap: 10px; margin-top: 8px; padding: 0 2px; min-height: 44px; background: none; border-radius: 12px; text-align: left; transition: transform .2s var(--spring); }
+.ex.now .lastln:active { transform: scale(.98); }
+.ex.now .lastln .lk { font-size: 14px; color: var(--fog); flex: none; }
+.ex.now .lastln b { font-size: 16px; color: var(--fog); margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex.now .lastln .breath { width: 18px; height: 18px; margin: 0 0 0 auto; }
+.ex.now .lastln b + .breath { margin-left: 0; }
+.ex.now .lastln .chev { margin-left: auto; color: var(--dim); }
+.ex.now .warm { margin-top: 10px; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.ex.now .warm .wl { margin: 0; flex: none; }
+.ex.now .wchips { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ex.now .wchips::-webkit-scrollbar { display: none; }
+.ex.now .wchip { flex: none; }
+.nowtag { font-size: 12px; font-weight: 700; color: var(--slate); background: var(--chalk); padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.cue.big { display: flex; gap: 10px; font-size: 16px; line-height: 1.45; color: var(--chalk); margin: 0 0 10px; }
+.cue.big > span:last-child { -webkit-line-clamp: unset; display: block; }
+.cue.big .breath { width: 20px; height: 20px; margin-top: 2px; }
+.cue.big .cue-k { color: var(--fresh); }
+/* rest timer: the three buttons sit in one row under the ring, so the card is about a third shorter */
+#rest .rbody { grid-template-columns: auto 1fr; gap: 16px; margin-top: 10px; }
+#rest .clockring { width: 112px; height: 112px; }
+#rest .t { font-size: 30px; }
+#rest.go .t { font-size: 36px; }
+#rest .rctl { grid-template-columns: 1fr 1.4fr 1fr; align-self: center; }
+.ex.now .wchips { gap: 5px; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 18px; }
+.ex.now .wchip { padding: 0 10px; border-radius: 12px; }
+.ex.now .wchip b { font-size: 15px; }
+.ex.now .wchip span { font-size: 12px; }
