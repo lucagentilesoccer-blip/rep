@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.15.0";
+const VERSION = "8.17.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -45,6 +45,11 @@ let view = "today", arg = "";
 const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget", "score"];
 const TABS = ["today", "body", "progress", "coach"];
 let navDir = "";
+// The four score pages are one pager: moving between them replaces the page instead of adding history,
+// so Back always returns to where you opened them from. Swiping sideways pages through them like the tabs.
+const SCORES = ["sleep", "recovery", "strain", "energy"];
+function scoreGo(k) { const a = SCORES.indexOf(arg || "recovery"), b = SCORES.indexOf(k); if (a === b) return; navDir = b > a ? "next" : "prev"; location.replace(`#score/${k}`); }
+const pager = () => view === "score" ? { list: SCORES, i: SCORES.indexOf(arg || "recovery"), go: scoreGo } : { list: TABS, i: TABS.indexOf(view), go: (k) => (location.hash = k) };
 function route() {
   const was = view;
   [view, arg = ""] = (location.hash.slice(1) || "today").split("/");
@@ -442,6 +447,7 @@ function workoutSheet() {
   sheet(`<h2 style="font-size:28px;margin-bottom:4px">${esc(a.title)}</h2><p class="fog sm" style="margin-bottom:6px">${setsDone(a)} of ${setsAll(a)} sets done</p>
     ${left.length ? `<div class="sec">Up next</div><div class="list upnext">${left.map(rowL).join("")}</div>` : ""}
     ${fin.length ? `<div class="sec">Done</div><div class="list donelist">${fin.map(rowD).join("")}</div>` : ""}
+    ${a.skipped?.length ? `<div class="sec">Skipped</div><div class="list">${a.skipped.map(({ e }, k) => `<button class="r" data-act="w-unskip" data-k="${k}"><span class="grow"><span class="t">${esc(e.name)}</span><br><span class="s">Tap to bring it back</span></span><span class="chev">${I.chev}</span></button>`).join("")}</div>` : ""}
     <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
 }
 function notesSheet() {
@@ -583,8 +589,10 @@ function restNote(i, j) {
   if (hi && r > hi + 1 && up !== w) return { t: `${r} reps is past the range. ${up} lb next set will keep you in it.`, w: up };
   if (s.rpe === "hard") return { t: `Hard is right where you want it. Same ${w} lb, aim for ${Math.max(lo || 1, r - 1)} or more.` };
   const pr = w ? L.predictReps(e, w, nx, a.date) : null;
-  const nxR = pr != null ? Math.min(pr, hi || pr) : r;
-  return { t: `Next: ${w ? `${w} × ` : ""}${nxR}${pr != null ? " predicted" : ""}. ${pr != null && pr < r ? "Expect one fewer as you tire." : hi && r >= hi ? "Hit the top again and the weight goes up next time." : "Same again."}` };
+  // 0 means the weight is past today's estimate: say that instead of "× 0 predicted"
+  if (pr === 0 && down !== w) return { t: `${w} lb is above today's estimate. Try ${down} lb if the reps stall.`, w: down };
+  const nxR = pr ? Math.min(pr, hi || pr) : r;
+  return { t: `Next: ${w ? `${w} × ` : ""}${nxR}${pr ? " predicted" : ""}. ${pr && pr < r ? "Expect one fewer as you tire." : hi && r >= hi ? "Hit the top again and the weight goes up next time." : "Same again."}` };
 }
 function logSet(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j]; if (!s || s.done) return;
@@ -679,7 +687,7 @@ function exMore(i) {
     ${e.sets.length > 1 && !e.sets.at(-1).done ? row("set-pop", "Remove a set", `Leaves ${e.sets.length - 1}`) : ""}
     ${e.bar ? row("plates", "Plate calculator", "", `data-v="${tw || get().settings.bar}"`) : ""}
     ${row("ex-info", "How to do it", "", `data-v="${esc(e.id)}"`)}
-    ${row("ex-skip", "Skip for today", "Moves on to the next one")}</div>
+    ${get().active.ex.length > 1 ? row("ex-skip", "Skip for today", "Moves on. Bring it back from the title.") : ""}</div>
     <div class="stack"><button class="btn ghost block" data-act="close">Close</button></div>`);
 }
 
@@ -802,7 +810,8 @@ function beep() {
   [0, 0.2, 0.4].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.value = [660, 880, 1320][i]; o.connect(g); g.connect(actx.destination); const s = actx.currentTime + t; g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.3, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.25); o.start(s); o.stop(s + 0.27); });
 }
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
-function haptic() { try { navigator.vibrate?.(12); $("#hap")?.click(); } catch {} }
+// iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
+function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
 let lock = null;
 async function wake(on) {
   try {
@@ -986,7 +995,7 @@ VIEWS.score = () => {
   const k = arg || "recovery", date = iso(), S = scoresNow(date);
   const head = (title, v, color, sub, extra = {}) => `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button><span class="date">${parse(date).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</span></header>
     <div class="shero"><span class="rwrap">${ringSVG(v, { size: 216, w: 16, color, ...extra })}<b class="plate rnum"${v != null ? ` data-count="${v}"` : ""}>${v ?? "–"}</b></span><h1>${title}</h1><p class="fog">${sub}</p></div>`;
-  const tabsRow = `<div class="seg glass pill sctabs" role="tablist">${[["sleep", "Sleep"], ["recovery", "Recovery"], ["strain", "Strain"], ["energy", "Energy"]].map(([a, b]) => `<a href="#score/${a}" role="tab" aria-selected="${a === k}" ${a === k ? 'aria-current="page"' : ""}>${b}</a>`).join("")}</div>`;
+  const tabsRow = `<div class="seg glass pill sctabs" role="tablist">${[["sleep", "Sleep"], ["recovery", "Recovery"], ["strain", "Strain"], ["energy", "Energy"]].map(([a, b]) => `<a href="#score/${a}" data-act="score-go" data-v="${a}" role="tab" aria-selected="${a === k}" ${a === k ? 'aria-current="page"' : ""}>${b}</a>`).join("")}</div>`;
   const parts = (list) => `<div class="sparts">${list.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round((p.v / p.max) * 100)}%"></i></span><b class="plate">${Math.round(p.v)}<small>/${p.max}</small></b></div>`).join("")}</div>`;
   let x = "";
   if (k === "sleep") {
@@ -1840,6 +1849,7 @@ document.addEventListener("click", (ev) => {
   const act = el.dataset.act, v = el.dataset.v, D = get(), date = iso();
   unlockAudio();
   switch (act) {
+    case "score-go": ev.preventDefault(); scoreGo(v); break;
     case "resume": location.hash = "workout"; break;
     case "games": D.settings.games[L.weekendKey(date)] = +v; save(); keepScroll(render); break;
     case "len": setLen(v === "1"); break;
@@ -1862,7 +1872,9 @@ document.addEventListener("click", (ev) => {
     case "set-tap": setSheet(+el.dataset.i, +el.dataset.j); break;
     case "set-undo": closeSheet(); unlogSet(+el.dataset.i, +el.dataset.j); break;
     case "ex-more": exMore(+el.dataset.i); break;
-    case "ex-skip": { const e = D.active.ex[+el.dataset.i]; closeSheet(); D.active.ex.splice(+el.dataset.i, 1); D.active.focus = null; if (!D.active.ex.length) { D.active.ex.push(e); } save(); wRender(true); toast(`Skipped ${e.name}`); break; }
+    case "ex-skip": { const i = +el.dataset.i, e = D.active.ex[i]; if (D.active.ex.length < 2) { closeSheet(); break; } closeSheet(); D.active.ex.splice(i, 1); (D.active.skipped ||= []).push({ e, i }); D.active.focus = null; save(); wRender(true); toast(`Skipped ${e.name}. Tap the title to bring it back.`); break; }
+    // a skipped exercise waits in the workout sheet; bringing it back puts it where it was and makes it the one you're on
+    case "w-unskip": { const k = +el.dataset.k, { e, i } = D.active.skipped.splice(k, 1)[0], at = Math.min(i, D.active.ex.length); D.active.ex.splice(at, 0, e); D.active.focus = at; save(); closeSheet(); render(); app.querySelector(".ex.now")?.classList.add("arrive"); toast(`${e.name} is back`); break; }
     case "set-pop": { const e = D.active.ex[+el.dataset.i]; if (e.sets.length > 1 && !e.sets.at(-1).done) e.sets.pop(); save(); closeSheet(); wRender(); break; }
     case "rest-eff": { const r = rest.last; if (!r || !D.active) break; const q = D.active.ex[r.i]?.sets[r.j]; if (!q) break; q.rpe = q.rpe === v ? undefined : v; save(); haptic(); restFill(); break; }
     case "rest-use": { const r = rest.last, e = D.active?.ex[r?.i]; if (!e) break; e.sets.forEach((q) => { if (!q.done) q.w = +v; }); save(); haptic(); toast(`Next sets at ${v} lb`); wRender(); restFill(); break; }
@@ -2066,7 +2078,7 @@ document.addEventListener("touchstart", (ev) => {
   else if (tg.closest(".slot-in")) { const sl = tg.closest(".slot"); if (view === "workout" && !sl.classList.contains("done")) { kind = "set"; el = tg.closest(".slot-in"); } }
   else if (tg.closest("#app") && !tg.closest(NOSWIPE)) {
     if (FOCUS.includes(view) && !["workout", "edit"].includes(view) && t.clientX < 30) kind = "back";
-    else if (TABS.includes(view)) kind = "page";
+    else if (TABS.includes(view) || view === "score") kind = "page";
   }
   if (kind) G = { kind, el, x: t.clientX, y: t.clientY, t0: performance.now(), dx: 0, dy: 0, lock: null };
 }, { passive: true });
@@ -2089,7 +2101,7 @@ document.addEventListener("touchmove", (ev) => {
     sl.style.setProperty("--w", `${Math.max(0, -x)}px`); sl.style.setProperty("--k", Math.min(1, -x / 96).toFixed(2));
     sl.style.setProperty("--w2", `${Math.max(0, x)}px`); sl.style.setProperty("--k2", Math.min(1, x / 80).toFixed(2));
   } else if (kind === "page") {
-    const i = TABS.indexOf(view), edge = (dx > 0 && i === 0) || (dx < 0 && i === TABS.length - 1), x = dx * (edge ? 0.15 : 0.5);
+    const { list, i } = pager(), edge = (dx > 0 && i === 0) || (dx < 0 && i === list.length - 1), x = dx * (edge ? 0.15 : 0.5);
     el.style.transform = `translateX(${x}px)`; el.style.opacity = 1 - Math.min(0.35, Math.abs(x) / 500);
   } else if (kind === "back") { el.style.transform = `translateX(${Math.max(0, dx) * 0.8}px)`; el.style.opacity = 1 - Math.min(0.4, dx / 700); }
 }, { passive: false });
@@ -2110,8 +2122,8 @@ function gestureEnd(cancel) {
     return;
   }
   if (kind === "page") {
-    const i = TABS.indexOf(view), to = dx < 0 ? i + 1 : i - 1;
-    if (!cancel && to >= 0 && to < TABS.length && (Math.abs(dx) > 80 || (Math.abs(vx) > 0.45 && Math.abs(dx) > 30))) { haptic(); navDir = dx < 0 ? "next" : "prev"; location.hash = TABS[to]; }
+    const { list, i, go } = pager(), to = dx < 0 ? i + 1 : i - 1;
+    if (!cancel && to >= 0 && to < list.length && (Math.abs(dx) > 80 || (Math.abs(vx) > 0.45 && Math.abs(dx) > 30))) { haptic(); navDir = dx < 0 ? "next" : "prev"; go(list[to]); }
     else settle();
     return;
   }
