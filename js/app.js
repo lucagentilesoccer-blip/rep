@@ -8,8 +8,9 @@ import { lineChart } from "./chart.js";
 import { FRONT, BACK, FRONT_VB, BACK_VB } from "./anatomy.js";
 import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
+import * as Learn from "./learn.js";
 
-const VERSION = "8.10.0";
+const VERSION = "8.11.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1201,7 +1202,7 @@ function suggestions() {
   else out.push("Something feels tight");
   if (tmr) out.push("Game tomorrow. What should I do tonight?");
   if (h >= 19) out.push("How was my week?"); else out.push("Should I train hard today?");
-  out.push("Log a set for me", "Why these weights?");
+  out.push("Log a set for me", "Why these weights?", "What have you learned about me?");
   return [...new Set(out)].slice(0, 6);
 }
 const atlas = { seen: null, pending: [], poll: null, more: false, sending: false };
@@ -1302,6 +1303,7 @@ VIEWS.coach = () => {
   const cards = [
     ...(wk ? [{ tone: "fresh", t: "Your week", d: wk.body, k: "week" }] : []),
     ...atlasCards(),
+    ...(() => { try { return Learn.learnedCards(); } catch { return []; } })(),
     ...scoreInsights(),
     ...topical.map((n) => ({ tone: "fresh", t: n.topic === "body" ? "Recovery" : "Progress", d: n.body })),
     ...ins.map((n) => ({ tone: n.tone, t: n.t, d: n.d })),
@@ -1904,6 +1906,9 @@ Sync.setWidgetSource(() => {
     scores: (() => { try { const S = scoresNow(date); return { sleep: S.sleep?.score ?? null, sleepParts: S.sleep?.parts?.map((p) => `${p.k} ${Math.round(p.v)}/${p.max} (${p.d})`) || [], stages: S.sleep?.sl ? { deep: S.sleep.sl.deep, rem: S.sleep.sl.rem, core: S.sleep.sl.core, awake: S.sleep.sl.awake, wakeups: S.sleep.sl.wakeups } : null, recovery: S.rec?.score ?? null, strain: S.strain.pct, strainTarget: S.strain.target, energyNow: S.energy.now, energyAtBed: S.energy.atBed }; } catch { return null; } })(),
     forecast: (() => { const st = L.strengthToday(date), tm = B.tomorrow(date), ps = L.predictionStats(date); return { predictions: ps.ready ? { within1: ps.within1, sets: ps.n, recent: ps.recent, earlier: ps.earlier } : null, recovery: (() => { const r = B.readiness(date); return r ? { score: r.score, signals: r.signals, confidence: r.confidence } : null; })(), strengthPct: st ? Math.round(st.pct * 100) : null, learnedFrom: st?.n || 0, tomorrowUsual: tm?.usual.score ?? null, tomorrowWithTargetSleep: tm?.best.score ?? null, usualSleepMin: tm ? Math.round(tm.usualMin) : null }; })() };
 });
+
+// what Rep has learned from your full history goes to Atlas with every sync (js/learn.js)
+Sync.setLearnSource(() => Learn.atlasDigest());
 
 // keep the push subscription fresh (Apple can rotate it)
 if (pushOK() && get().settings.reminders?.on && Notification.permission === "granted" && Sync.enabled()) subscribePush().catch(() => {});
