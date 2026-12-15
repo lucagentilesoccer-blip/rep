@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.16.0";
+const VERSION = "8.17.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -45,6 +45,11 @@ let view = "today", arg = "";
 const FOCUS = ["workout", "routine", "settings", "history", "library", "builder", "edit", "watch", "install", "widget", "score"];
 const TABS = ["today", "body", "progress", "coach"];
 let navDir = "";
+// The four score pages are one pager: moving between them replaces the page instead of adding history,
+// so Back always returns to where you opened them from. Swiping sideways pages through them like the tabs.
+const SCORES = ["sleep", "recovery", "strain", "energy"];
+function scoreGo(k) { const a = SCORES.indexOf(arg || "recovery"), b = SCORES.indexOf(k); if (a === b) return; navDir = b > a ? "next" : "prev"; location.replace(`#score/${k}`); }
+const pager = () => view === "score" ? { list: SCORES, i: SCORES.indexOf(arg || "recovery"), go: scoreGo } : { list: TABS, i: TABS.indexOf(view), go: (k) => (location.hash = k) };
 function route() {
   const was = view;
   [view, arg = ""] = (location.hash.slice(1) || "today").split("/");
@@ -990,7 +995,7 @@ VIEWS.score = () => {
   const k = arg || "recovery", date = iso(), S = scoresNow(date);
   const head = (title, v, color, sub, extra = {}) => `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button><span class="date">${parse(date).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</span></header>
     <div class="shero"><span class="rwrap">${ringSVG(v, { size: 216, w: 16, color, ...extra })}<b class="plate rnum"${v != null ? ` data-count="${v}"` : ""}>${v ?? "–"}</b></span><h1>${title}</h1><p class="fog">${sub}</p></div>`;
-  const tabsRow = `<div class="seg glass pill sctabs" role="tablist">${[["sleep", "Sleep"], ["recovery", "Recovery"], ["strain", "Strain"], ["energy", "Energy"]].map(([a, b]) => `<a href="#score/${a}" role="tab" aria-selected="${a === k}" ${a === k ? 'aria-current="page"' : ""}>${b}</a>`).join("")}</div>`;
+  const tabsRow = `<div class="seg glass pill sctabs" role="tablist">${[["sleep", "Sleep"], ["recovery", "Recovery"], ["strain", "Strain"], ["energy", "Energy"]].map(([a, b]) => `<a href="#score/${a}" data-act="score-go" data-v="${a}" role="tab" aria-selected="${a === k}" ${a === k ? 'aria-current="page"' : ""}>${b}</a>`).join("")}</div>`;
   const parts = (list) => `<div class="sparts">${list.map((p) => `<div><span class="pk">${esc(p.k)}<br><small>${esc(p.d)}</small></span><span class="pm"><i style="width:${Math.round((p.v / p.max) * 100)}%"></i></span><b class="plate">${Math.round(p.v)}<small>/${p.max}</small></b></div>`).join("")}</div>`;
   let x = "";
   if (k === "sleep") {
@@ -1844,6 +1849,7 @@ document.addEventListener("click", (ev) => {
   const act = el.dataset.act, v = el.dataset.v, D = get(), date = iso();
   unlockAudio();
   switch (act) {
+    case "score-go": ev.preventDefault(); scoreGo(v); break;
     case "resume": location.hash = "workout"; break;
     case "games": D.settings.games[L.weekendKey(date)] = +v; save(); keepScroll(render); break;
     case "len": setLen(v === "1"); break;
@@ -2072,7 +2078,7 @@ document.addEventListener("touchstart", (ev) => {
   else if (tg.closest(".slot-in")) { const sl = tg.closest(".slot"); if (view === "workout" && !sl.classList.contains("done")) { kind = "set"; el = tg.closest(".slot-in"); } }
   else if (tg.closest("#app") && !tg.closest(NOSWIPE)) {
     if (FOCUS.includes(view) && !["workout", "edit"].includes(view) && t.clientX < 30) kind = "back";
-    else if (TABS.includes(view)) kind = "page";
+    else if (TABS.includes(view) || view === "score") kind = "page";
   }
   if (kind) G = { kind, el, x: t.clientX, y: t.clientY, t0: performance.now(), dx: 0, dy: 0, lock: null };
 }, { passive: true });
@@ -2095,7 +2101,7 @@ document.addEventListener("touchmove", (ev) => {
     sl.style.setProperty("--w", `${Math.max(0, -x)}px`); sl.style.setProperty("--k", Math.min(1, -x / 96).toFixed(2));
     sl.style.setProperty("--w2", `${Math.max(0, x)}px`); sl.style.setProperty("--k2", Math.min(1, x / 80).toFixed(2));
   } else if (kind === "page") {
-    const i = TABS.indexOf(view), edge = (dx > 0 && i === 0) || (dx < 0 && i === TABS.length - 1), x = dx * (edge ? 0.15 : 0.5);
+    const { list, i } = pager(), edge = (dx > 0 && i === 0) || (dx < 0 && i === list.length - 1), x = dx * (edge ? 0.15 : 0.5);
     el.style.transform = `translateX(${x}px)`; el.style.opacity = 1 - Math.min(0.35, Math.abs(x) / 500);
   } else if (kind === "back") { el.style.transform = `translateX(${Math.max(0, dx) * 0.8}px)`; el.style.opacity = 1 - Math.min(0.4, dx / 700); }
 }, { passive: false });
@@ -2116,8 +2122,8 @@ function gestureEnd(cancel) {
     return;
   }
   if (kind === "page") {
-    const i = TABS.indexOf(view), to = dx < 0 ? i + 1 : i - 1;
-    if (!cancel && to >= 0 && to < TABS.length && (Math.abs(dx) > 80 || (Math.abs(vx) > 0.45 && Math.abs(dx) > 30))) { haptic(); navDir = dx < 0 ? "next" : "prev"; location.hash = TABS[to]; }
+    const { list, i, go } = pager(), to = dx < 0 ? i + 1 : i - 1;
+    if (!cancel && to >= 0 && to < list.length && (Math.abs(dx) > 80 || (Math.abs(vx) > 0.45 && Math.abs(dx) > 30))) { haptic(); navDir = dx < 0 ? "next" : "prev"; go(list[to]); }
     else settle();
     return;
   }
