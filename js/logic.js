@@ -327,8 +327,8 @@ export function insights(date = iso()) {
     const v = setsByGroup(7, date);
     for (const g of ["legs", "upper"]) {
       const [lo, hi] = R.weeklySetTarget[g];
-      if (v[g] > hi) out.push({ tone: "watch", t: `${cap(g)}: ${v[g]} sets this week`, d: `Above ${hi}. With soccer on top, more sets mostly means more soreness.` });
-      else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets this week`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
+      if (v[g] > hi) out.push({ tone: "watch", t: `${cap(g)}: ${v[g]} sets in 7 days`, d: `Above ${hi}. With soccer on top, more sets mostly means more soreness.` });
+      else if (v[g] < lo && weekCount(date) >= 2) out.push({ tone: "info", t: `${cap(g)}: ${v[g]} sets in 7 days`, d: `Target is ${lo}-${hi}. Build up slowly: add 1 set every 2 weeks if soreness stays ≤3.` });
     }
   }
   // body: sleep, HRV, load, fuel
