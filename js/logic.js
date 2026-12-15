@@ -288,7 +288,7 @@ export function insights(date = iso()) {
   const L = lifts();
   const ck = get().checkins.slice(-30);
   if (!L.length) {
-    out.push({ tone: "info", t: "Log a few workouts", d: "Atlas looks for PRs, stalls, soreness trends and gaps once you have 2 or 3 workouts." });
+    out.push({ tone: "info", t: "Log a few workouts", d: "The coach looks for PRs, stalls, soreness trends and gaps once you have 2-3 sessions." });
   }
   // gap / restart
   const last = L.length ? L[L.length - 1].date : null;

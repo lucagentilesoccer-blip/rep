@@ -24,9 +24,6 @@ A personal strength-training PWA: plain HTML, CSS and ES modules, with no build 
 - Progress photos never leave the device.
 - It's a workout app, not a sport-specific app. Keep the copy and design general.
 - The coach is **Atlas**: a calm mentor who briefly explains the why.
-- First open on a new phone (nothing logged, no sync key) shows the three-step welcome (`VIEWS.welcome`); finishing or skipping sets `settings.welcomed`. It must never turn on cloud sync.
-- Never show a made-up number as if it were measured: with no check-in or Watch data, Energy shows a dash (`energy().known`).
-- With cloud sync off, the Atlas tab hides the chat box, and its chips give the on-phone quick answers in a sheet.
 
 ## Design system: "Glass over iron"
 - Glass for what you touch, open type for what you read. Only controls are glass (`.glass`, `.glass.pill`): tab bar, buttons, pills, segmented switches, sheets, rest timer. Content (lists, the Today headline, workout exercises) sits straight on `.aura` and is held together by spacing and type. **No hairline dividers** (Luca asked for them gone): tappable rows in `.list` get a faint tray and 6px gaps; static rows just get air.
