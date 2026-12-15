@@ -10,7 +10,7 @@ import { EXERCISES, GROUP_OF } from "./exercises.js";
 import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 
-const VERSION = "8.13.3";
+const VERSION = "8.14.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -102,6 +102,8 @@ function countUp(root) {
 // ── TODAY: your day as a timeline ────────────────────
 // Morning routine, the lift, practices and games from your calendar, and the before-bed routine, in time order.
 const hhmm = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
+// "10:15 PM" as 10:15 over a small PM, so long times fit the 46px column beside the dot
+const nodeTime = (mins) => { const t = clockOf(mins).replace(/:00/, ""), m = t.match(/^(.*?)\s*([AaPp]\.?[Mm]\.?)$/); return m ? `${m[1]}<small>${m[2]}</small>` : t; };
 const clockOf = (mins) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // the last lift saved on a day the plan has no lift (a "Train anyway" or different workout)
@@ -116,7 +118,7 @@ function dayNodes(date) {
   else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
   else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
   else if (extraLift(date)) nodes.push({ kind: "lift", key: extraLift(date), at: liftAt, label: day.weekend ? "Today" : "After school", done: true }); // trained on a rest day: show what you did, not "Rest day"
-  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: "Rest day", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
+  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
   else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
@@ -209,7 +211,7 @@ function timelineHTML(date, ctx = {}) {
   const next = isToday ? nodes.find((n) => !n.done && n.at + 90 >= now) : null;
   return `<ol class="day">${nodes.map((n, k) => {
     const state = n.done ? "done" : n === next ? "now" : isToday && n.at + 90 < now && n.kind !== "lift" ? "past" : "";
-    return `<li class="node n-${n.kind} ${state}" style="--k:${k}"><time class="plate">${n.loose ? "Night" : clockOf(n.at).replace(/:00/, "").replace(" ", "")}</time><span class="dot" aria-hidden="true">${n.done ? I.check : ""}</span>${(() => { const [a, b] = nodeHTML(n, date, ctx).split("<!--card-->"); return `<div class="nb">${a}</div>${b ?? ""}`; })()}</li>`;
+    return `<li class="node n-${n.kind} ${state}" style="--k:${k}"><time class="plate">${n.loose ? "Night" : nodeTime(n.at)}</time><span class="dot" aria-hidden="true">${n.done ? I.check : ""}</span>${(() => { const [a, b] = nodeHTML(n, date, ctx).split("<!--card-->"); return `<div class="nb">${a}</div>${b ?? ""}`; })()}</li>`;
   }).join("")}</ol>`;
 }
 
@@ -466,7 +468,7 @@ function exHTML(e, i) {
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
-    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">–</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+    : `<div class="goal" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">?</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
 </div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
@@ -568,7 +570,7 @@ function restNote(i, j) {
   const a = get().active, e = a.ex[i], s = e.sets[j], nx = e.sets.findIndex((q) => !q.done);
   if (!s) return { t: "" };
   if (nx < 0) { const n2 = a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done)); return { t: n2 ? `${e.name} done. Next up is ${n2.name}${n2.target ? ` at ${n2.target} lb` : ""}.` : "That's the last set. Finish when you're ready." }; }
-  if (e.log === false) return { t: `Set ${nx + 1} of ${e.sets.length} next.` };
+  if (e.log === false) return { t: `${nx + 1 === e.sets.length ? "Last set" : `Set ${nx + 1}`} next.` };
   const lo = L.lowRep(e.reps), hi = L.topRep(e.reps), w = +s.w || 0, r = +s.r || 0, up = w ? L.stepW(e, w, 1) : 0, down = w ? L.stepW(e, w, -1) : 0;
   if (s.rpe === "max" || (lo && r < lo)) return { t: `${r < lo ? `Under ${lo} reps` : "That was all-out"}. Drop to ${down} lb for the next set so the reps stay clean.`, w: down !== w ? down : null };
   if (hi && r >= hi && s.rpe === "easy" && up !== w) return { t: `Top of the range and it felt easy. Try ${up} lb for the next set.`, w: up };
@@ -600,7 +602,7 @@ function logSet(i, j) {
   if (pr) toast(`New best on ${e.name}: ${s.w} × ${s.r}`, "pr"); else if (d) toast(d, d.startsWith("+") || d.includes("more") ? "up" : "");
   if (partner && partner.sets[j] && !partner.sets[j].done) { stopRest(); if (!pr) toast(`Now ${partner.name}`); }
   else if (a.ex[i - 1]?.ss && !all) startRest(e.rest || 90, `Next round: ${a.ex[i - 1].name}`, i, j);
-  else if (!(i === a.ex.length - 1 && all) && e.rest) startRest(e.rest, all ? `Next: ${a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done))?.name || "done"}` : `Set ${j + 2} of ${e.sets.length} next`, i, j);
+  else if (!(i === a.ex.length - 1 && all) && e.rest) startRest(e.rest, all ? `Next: ${a.ex.slice(i + 1).find((x) => !x.sets.every((q) => q.done))?.name || "done"}` : `${j + 2 === e.sets.length ? "Last set" : `Set ${j + 2}`} next`, i, j);
   wRender();
   if (pr) { const c = $(`#ex${i}`); c?.classList.add("sheen"); }
   // finished this exercise: fold it away and bring the next one up
@@ -737,7 +739,11 @@ function finishSheet() {
   const done = a.ex.flatMap((e) => e.sets.filter((s) => s.done));
   const vol = done.reduce((t, s) => t + (+s.w || 0) * (+s.r || 0), 0);
   const prs = a.ex.filter((e) => e.sets.some((s) => s.pr)).map((e) => e.name);
-  sheet(`<h2>Nice session.</h2><div class="tiles" style="margin-top:16px"><div class="tile"><div class="v plate" data-count="${done.length}">${done.length}</div><div class="k">sets</div></div><div class="tile"><div class="v plate">${mmss((Date.now() - a.startedAt) / 1000)}</div><div class="k">time</div></div><div class="tile"><div class="v plate">${vol >= 1000 ? (vol / 1000).toFixed(1) + "k" : vol}</div><div class="k">lb moved</div></div></div>
+  const prev = get().sessions.filter((q) => q.key === a.key && q.kind === "lift" && q.date < a.date).pop();
+  const pvol = prev ? prev.ex.flatMap((e) => e.sets.filter((s) => s.done)).reduce((t, s) => t + (+s.w || 0) * (+s.r || 0), 0) : 0;
+  const gain = pvol > 0 && vol > pvol ? vol - pvol : 0;
+  sheet(`<h2>Nice session.</h2><div class="tiles" style="margin-top:16px"><div class="tile"><div class="v plate" data-count="${done.length}">${done.length}</div><div class="k">sets</div></div><div class="tile"><div class="v plate">${mmss((Date.now() - a.startedAt) / 1000)}</div><div class="k">time</div></div><div class="tile"><div class="v plate"${vol < 1000 ? ` data-count="${vol}"` : ""}>${vol >= 1000 ? (vol / 1000).toFixed(1) + "k" : vol}</div><div class="k">lb moved</div></div></div>
+    ${gain ? `<p class="gain"><b class="plate">+${gain} lb</b> more than your last ${esc(a.title)}, ${esc(whenLabel(prev.date).replace(/^Last week/, "last week"))}.</p>` : ""}
     ${streakPeak(a.date)}
     ${prs.length ? `<div style="margin-top:10px">${noteHTML({ tone: "steady", t: `New best${prs.length > 1 ? "s" : ""}`, d: prs.join(", ") })}</div>` : ""}
     <div class="sec">How did it feel? Anything pinch?</div><textarea id="fNotes" rows="3" placeholder="Optional"></textarea>
