@@ -132,8 +132,8 @@ export function sleepScore(date = iso()) {
   const band = score >= 96 ? "Very high" : score >= 81 ? "High" : score >= 61 ? "OK" : score >= 41 ? "Low" : "Very low";
   const parts = [
     { k: "Duration", max: 50, v: r.D, d: `${hm(r.hours * 60)} asleep` },
-    { k: "Bedtime", max: 30, v: r.B, d: r.est ? "Needs sleep stages from the Watch" : !r.base ? "Building your average" : Math.abs(r.late) < 10 ? "Right on your usual time" : `${dur(Math.abs(r.late))} ${r.late > 0 ? "later" : "earlier"} than usual` },
-    { k: "Interruptions", max: 20, v: r.I, d: r.est ? "Needs sleep stages from the Watch" : r.sl.wakeups == null ? `${r.sl.awake}m awake, wake-ups need raw sleep data` : `${r.sl.wakeups} wake-up${r.sl.wakeups === 1 ? "" : "s"}, ${r.sl.awake}m awake` },
+    { k: "Bedtime", max: 30, v: r.B, d: r.est ? "A guess until your Watch sends stages" : !r.base ? "Building your average" : Math.abs(r.late) < 10 ? "Right on your usual time" : `${dur(Math.abs(r.late))} ${r.late > 0 ? "later" : "earlier"} than usual` },
+    { k: "Interruptions", max: 20, v: r.I, d: r.est ? "A guess until your Watch sends stages" : r.sl.wakeups == null ? `${r.sl.awake}m awake, wake-ups need raw sleep data` : `${r.sl.wakeups} wake-up${r.sl.wakeups === 1 ? "" : "s"}, ${r.sl.awake}m awake` },
   ];
   return { score, band, parts, est: r.est, apple: !!h.apple, cal, sl: r.sl || null, hours: r.hours };
 }

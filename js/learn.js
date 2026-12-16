@@ -112,6 +112,15 @@ export function liftDays(date = iso(), days = 180) {
   });
   return out;
 }
+// "your HRV is above your normal", "steps the day before are above 8200": the condition in plain words
+export function linkPhrase(link) {
+  const u = link.unit, n = `${link.split}${!u || ["%", "h", "/10"].includes(u) ? "" : " "}${u}`;
+  if (link.k === "hrv" || link.k === "rhr") {
+    const v = +link.split, by = `${Math.abs(v)}${u === "%" ? "%" : " bpm"}`, name = link.k === "hrv" ? "HRV" : "resting HR";
+    return `your ${name} is ${Math.abs(v) < 3 ? "above" : v > 0 ? `more than ${by} above` : `no more than ${by} below`} your normal`;
+  }
+  return `${link.label[0].toLowerCase()}${link.label.slice(1)} is above ${n}`;
+}
 export function healthLinks(date = iso()) {
   const rows = liftDays(date), out = [];
   for (const f of FACTORS) {
@@ -220,7 +229,7 @@ export function learnedCards(date = iso()) {
   if (link) {
     const up = link.diffPct > 0, s = `${up ? "+" : ""}${link.diffPct}%`;
     out.push({ stat: s, unit: "strength", tone: link.strength === "clear" ? "good" : "info", t: `${link.short} moves your lifts`,
-      d: `When ${link.label.toLowerCase()} is above ${link.split}${link.unit === "%" || link.unit === "h" || link.unit === "/10" ? "" : " "}${link.unit}, you lift ${Math.abs(link.diffPct)}% ${up ? "stronger" : "weaker"} (${link.days} days).` });
+      d: `When ${linkPhrase(link)}, you lift ${Math.abs(link.diffPct)}% ${up ? "stronger" : "weaker"} (${link.days} days).` });
   }
   const stall = d.lifts.find((l) => l.stalled), slip = d.lifts.find((l) => l.jumps && l.jumps.tried >= 3 && l.jumps.held / l.jumps.tried < 0.5);
   if (stall) out.push({ stat: `${stall.best.daysSince}`, unit: "days", tone: "watch", t: `${stall.n} has stalled`, d: `No new best in ${stall.best.sessionsSince} sessions. Ask Atlas for a different rep range or swap.` });
