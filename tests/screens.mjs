@@ -49,7 +49,7 @@ for (let i = 0; i < 6; i++) {
   // a new lift asks for a weight, then reps, before the set logs
   for (let k = 0; k < 2 && (await tap('.sheet [data-act=dial-ok]')); k++) await tap('#logdock [data-act=log-next]');
   if (i === 0) await shot("rest-timer", false);
-  await tap('#rest [data-act=rest-skip]');
+  await page.waitForTimeout(500); await tap('#logdock [data-act=rest-skip]'); await page.waitForTimeout(500);
   if (i === 1) await shot("workout-mid", false);
 }
 const logged = await page.locator('.tok[aria-label$=", done"]').count();

@@ -465,10 +465,7 @@ button, .tabs, .chip, .btn, .tick { -webkit-user-select: none; user-select: none
 .chip, .stat, .orb, .ex-foot button, .sslink, .mini-btn, .timer-btn, .stepper button, .rest button, .seg button, .switch { transition: transform .2s var(--spring), background .2s, color .2s; }
 .chip:active, .stat:active, .orb:active, .ex-foot button:active, .sslink:active, .mini-btn:active, .timer-btn:active, .stepper button:active, .rest button:active, .tick:active { transform: scale(.94); }
 /* the toast sits under the workout bar instead of on top of it */
-body[data-view=workout] .toast { top: calc(var(--sat) + 84px); }
 /* mid-set it rises 12px from just above the rest card or the log button (bottom set in toast()), and leaves faster than it came */
-body[data-view=workout] .toast.low { top: auto; transform: translate(-50%, 12px); transition: transform .15s var(--ease), opacity .15s var(--ease), visibility 0s .15s; }
-body[data-view=workout] .toast.low.on { transform: translate(-50%, 0); transition: transform .4s var(--spring), opacity .2s var(--ease); }
 .hint { font-size: 13.5px; color: var(--fog); margin: 12px 0 0 29px; }
 .ex-foot { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .ex-foot::-webkit-scrollbar { display: none; }
@@ -704,13 +701,6 @@ body[data-view=coach] .tabs .lb { opacity: 1; }
 .allset { padding: 30px 4px 10px; }
 .allset .mast { font: 800 56px/.92 var(--font); font-stretch: 125%; letter-spacing: -.035em; margin: 6px 0 12px; }
 /* the one big button at the bottom */
-#logdock { position: fixed; left: 0; right: 0; margin: 0 auto; width: min(536px, calc(100% - 24px)); bottom: calc(var(--sab) + 12px); z-index: 39; display: none; transition: transform .4s var(--spring), opacity .25s; }
-body[data-view=workout] #logdock.on { display: block; }
-body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events: none; }
-.logbtn { width: 100%; min-height: 66px; justify-content: space-between; padding: 0 24px; box-shadow: 0 14px 40px -12px rgba(0, 0, 0, .7); }
-.logbtn .lk { font-size: 16px; font-weight: 650; }
-.logbtn .lv { font-size: 26px; }
-.logbtn .lv small { font-size: 16px; opacity: .64; }
 /* plates sheet: one side of the bar, to scale */
 .pltop { text-align: center; }
 .pltotal { font-size: 64px; min-width: 170px; text-align: center; }
@@ -826,10 +816,6 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 .ex.now.arrive .toks .tok { animation: arrive2 .36s var(--out) both; animation-delay: calc(.08s + var(--k) * 30ms); }
 @keyframes arrive2 { from { opacity: 0; transform: translateY(18px); } }
 /* the log button */
-.logbtn .lk small { display: block; font-size: 12.5px; font-weight: 600; opacity: .64; margin-top: 1px; text-align: left; }
-.logbtn .lk { text-align: left; line-height: 1.15; }
-.logbtn { transition: transform .18s var(--spring), box-shadow .2s; }
-.logbtn:active { transform: scale(.97); }
 /* tap-a-number sheet */
 .stepper.big { margin: 18px 0 8px; gap: 10px; }
 .stepper.big button { width: 72px; height: 72px; font-size: 32px; flex: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
@@ -848,13 +834,6 @@ body.resting #logdock { opacity: 0; transform: translateY(24px); pointer-events:
 .ratlas { flex-basis: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s var(--out); }
 .ratlas > * { overflow: hidden; }
 .rest.talk .ratlas { grid-template-rows: 1fr; }
-.rnote { display: flex; gap: 10px; align-items: flex-start; padding: 12px 4px 2px; font-size: 14.5px; line-height: 1.4; }
-.rnote .breath { width: 18px; height: 18px; margin-top: 1px; }
-.rnote .use { display: inline; min-height: 0; height: auto; padding: 2px 10px; margin-left: 4px; border-radius: 999px; background: var(--chalk) !important; color: var(--slate); font-size: 13.5px; font-weight: 700; }
-.reff { display: flex; gap: 6px; padding: 10px 0 2px; }
-.reff button { flex: 1; min-width: 0; height: 44px !important; padding: 0 !important; font-size: 13.5px !important; font-weight: 600; color: var(--fog); }
-.reff button[aria-pressed="true"] { background: var(--chalk) !important; color: var(--slate); }
-.rest.go .rnote, .rest.go .reff button { color: var(--slate); }
 /* toasts that are good news get the fresh tint */
 .toast.up { color: var(--fresh); }
 @media (prefers-reduced-motion: reduce) { .tok.pop, .tok.pop::before, .ex.now.leaving, .ex.now.arrive, .ex.now.arrive .toks .tok { animation: none; } }
@@ -1074,7 +1053,6 @@ html { touch-action: manipulation; }
 #rest .rctl .rskip { background: var(--chalk) !important; color: var(--slate); }
 #rest.go .rkind { background: var(--fresh); }
 #rest.go .t { color: var(--fresh); font-size: 44px; }
-#rest .ratlas { margin-top: 4px; }
 /* tap the grip: a slim bar you can work around */
 #rest.mini { padding: 4px 14px 10px; }
 #rest.mini .rhead { display: none; }
@@ -1082,13 +1060,11 @@ html { touch-action: manipulation; }
 #rest.mini .clockring { width: 58px; height: 58px; }
 #rest.mini .t { font-size: 16px; }
 #rest.mini .rctl { grid-template-columns: repeat(3, 1fr); }
-#rest.mini .ratlas { display: none; }
 #rest.go { background: rgba(20, 60, 56, .82); color: var(--chalk); }
 #rest.go .lab { color: var(--chalk); }
 #rest.go .clockring { color: var(--fresh); }
 #rest.go .rctl button { background: rgba(255, 255, 255, .12) !important; }
 #rest.go .rctl .rskip { background: var(--fresh) !important; color: var(--slate); }
-#rest.go .rnote, #rest.go .reff button { color: var(--chalk); }
 /* ── v8 mornings: guided ─────────────────────────────── */
 .amhello { margin: 0 4px 18px; font-size: 17px; line-height: 1.45; color: var(--fog); text-wrap: pretty; }
 .amhello b { color: var(--chalk); font-weight: 650; }
@@ -1323,8 +1299,6 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .breath { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 14px 1px var(--g1), 0 0 26px rgba(245, 243, 238, .16); }
 /* The rest-timer note slides open from 0 height; clip only its bottom edge so the orb's glow isn't cut into a square */
 .ratlas > * { overflow: visible; min-height: 0; clip-path: inset(-30px -30px 0 -30px); }
-.rnote { padding-bottom: 12px; margin-bottom: -10px; }
-.rnote .breath { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 8px 1px var(--g1), 0 0 12px rgba(245, 243, 238, .14); }
 /* Workout: what you did last time, as one line (the big numbers already say today's plan) */
 .lastln { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, .05); }
 .lastln span { font-size: 14px; color: var(--fog); }
@@ -1372,8 +1346,6 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .ex.now .lastln:active { transform: scale(.98); }
 .ex.now .lastln .lk { font-size: 14px; color: var(--fog); flex: none; }
 .ex.now .lastln b { font-size: 16px; color: var(--fog); margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ex.now .lastln .breath { width: 18px; height: 18px; margin: 0 0 0 auto; }
-.ex.now .lastln b + .breath { margin-left: 0; }
 .ex.now .lastln .chev { margin-left: auto; color: var(--dim); }
 .ex.now .warm { margin-top: 10px; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
 .ex.now .warm .wl { margin: 0; flex: none; }
@@ -1424,3 +1396,95 @@ body[data-view=workout]::after { display: none; }
 /* Finish sheet: one line on what this session gained over the last one like it (only when it did). */
 .gain { margin: 14px 2px 0; font-size: 15px; color: var(--fog); }
 .gain b { color: var(--fresh); font-size: 17px; margin-right: 2px; }
+
+/* ── the dock: one panel by your thumb (workout) ─────────────
+   Atlas's line, how the set felt, and one big button that logs the set or counts your rest.
+   The panel (.dk-bg) is its own layer so it can grow and shrink without moving or squashing what's inside. No blur
+   behind it: it's nearly solid, which keeps the motion at full speed on the phone. */
+#logdock { position: fixed; left: 0; right: 0; bottom: calc(var(--sab) + 10px); z-index: 39; margin: 0 auto; width: min(536px, calc(100% - 20px)); padding: 12px; display: none; gap: 10px; transition: opacity .2s var(--ease); }
+#logdock.on { display: grid; animation: dockin .42s var(--ease) both; }
+@keyframes dockin { from { opacity: 0; transform: translateY(28px); } }
+body.holding #logdock { opacity: 0; pointer-events: none; }
+.dk-bg { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; z-index: -1; border-radius: 34px; background: rgba(20, 29, 53, .95); border: 1px solid rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 24px 48px -20px rgba(0, 0, 0, .75); }
+.dk-say { display: flex; align-items: center; gap: 8px; min-height: 50px; will-change: transform; }
+.dk-line { flex: 1; min-width: 0; min-height: 50px; display: flex; align-items: center; gap: 13px; padding: 0 8px; text-align: left; border-radius: 18px; transition: transform .16s var(--ease); }
+.dk-line:active { transform: scale(.98); }
+.dk-txt { flex: 1; font-size: 15.5px; font-weight: 550; line-height: 1.34; text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; transition: color .3s var(--ease); }
+.gold .dk-txt { color: #ffd88a; }
+.dk-use { flex: none; min-height: 44px; padding: 0 16px; margin-right: 2px; border-radius: 17px; background: var(--chalk); color: var(--slate); font-size: 15px; font-weight: 700; transition: transform .16s var(--ease); }
+.dk-use:active { transform: scale(.96); }
+/* display beats the hidden attribute, so say it again */
+#logdock [hidden] { display: none; }
+.atbar { width: 54px; height: 33px; flex: none; overflow: visible; }
+.atbar path { fill: none; stroke: var(--chalk); stroke-width: 3; stroke-linecap: round; transition: stroke .3s var(--ease); }
+.atbar rect { fill: var(--chalk); } .atbar g rect { fill: var(--fresh); }
+.gold .atbar path, .gold .atbar g rect { stroke: #ffd88a; } .gold .atbar g rect { fill: #ffd88a; stroke: none; }
+.reff { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.reff button { height: 48px; padding: 0; border-radius: 17px; background: rgba(255, 255, 255, .09); color: var(--chalk); font-size: 15px; font-weight: 650; transition: transform .16s var(--ease), background-color .18s var(--ease), color .18s var(--ease); }
+.reff button[aria-pressed="true"] { background: var(--chalk); color: var(--slate); }
+.dk-act { position: relative; height: 64px; }
+.dk-act > * { position: absolute; inset: 0; transition: opacity .2s var(--ease), transform .28s var(--ease), background-color .2s var(--ease), color .2s var(--ease); }
+.logbtn { width: 100%; height: 64px; min-height: 0; border-radius: 22px; padding: 0 22px; justify-content: space-between; box-shadow: none; }
+.logbtn .lk { font-size: 17px; font-weight: 700; text-align: left; }
+.logbtn .lv { font-size: 24px; white-space: nowrap; }
+.logbtn .lv small { font-size: 16px; opacity: .64; }
+.logbtn.mid { justify-content: center; }
+.logbtn.quiet { background: rgba(255, 255, 255, .09); color: var(--chalk); }
+.logbtn:active { transform: scale(.98); }
+.dk-rest { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 8px; }
+.dk-rest button { height: 64px; padding: 0; border-radius: 22px; background: rgba(255, 255, 255, .09); font-size: 15.5px; font-weight: 650; transition: transform .16s var(--ease); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.dk-rest button:active { transform: scale(.96); }
+.dk-rest .dk-time { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: rgba(6, 9, 20, .6); }
+.dk-time b { font-size: 28px; line-height: 1; transform-origin: 0 50%; }
+.dk-time i { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--fresh); transform-origin: 0 50%; will-change: transform; }
+.dk-time span { font-size: 15px; color: var(--fog); }
+/* log button and timer trade places: the leaving one sinks back, the arriving one comes forward */
+#logdock:not(.resting) .dk-rest, #logdock.resting .logbtn { opacity: 0; transform: scale(.96); pointer-events: none; }
+.dkspace { height: calc(232px + var(--sab)); }
+
+/* workout header: plain type over the page, with the progress bars doing the talking */
+.wbar { position: relative; top: auto; background: none; gap: 4px; padding: 4px 0 18px; margin: 0 0 12px; }
+.wbar .orb { margin-left: -8px; width: 44px; height: 44px; background: none; border: 0; box-shadow: none; }
+.wbar .wfin { padding: 0 4px 0 14px; color: var(--fog); background: none; border: 0; box-shadow: none; font-weight: 650; }
+.wsegs { left: 0; right: 0; bottom: 2px; gap: 6px; }
+.wsegs i { height: 4px; }
+.ex.now .goal .gw .v, .ex.now .goal .gr .v { font-size: 74px; letter-spacing: -.02em; }
+.ex.now .goal.long .gw .v, .ex.now .goal.long .gr .v { font-size: 56px; }
+@media (max-width: 380px) { .ex.now .goal .gw .v, .ex.now .goal .gr .v { font-size: 64px; } .ex.now .goal.long .gw .v, .ex.now .goal.long .gr .v { font-size: 48px; } }
+/* warm-ups: all of them, always; they share the row instead of running off it */
+.ex.now .warm { display: grid; gap: 8px; margin-top: 14px; }
+.ex.now .wchips { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; overflow: visible; padding: 0; -webkit-mask-image: none; mask-image: none; }
+.ex.now .wchip { justify-content: center; padding: 0 4px; min-height: 46px; }
+.wnext { margin-top: 12px; }
+
+/* Atlas's mark everywhere else: the same loaded bar, small. On his own tab it breathes, and does reps while he thinks. */
+.breath, .coachline.top .breath, .coachline.small .breath, .msg.at .breath, .rfnext .breath, .hread .breath, .atline .breath, .cue .breath { width: 34px; height: 21px; border-radius: 0; box-shadow: none; animation: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 34'%3E%3Cpath d='M3 17H53' stroke='%23f5f3ee' stroke-width='3.6' stroke-linecap='round'/%3E%3Cpath d='M10 4V30M46 4V30' stroke='%233ddbb4' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M17 8V26M39 8V26' stroke='%23f5f3ee' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.orbig { width: 72px; height: 52px; border-radius: 0; background: none; box-shadow: none; display: grid; place-items: center; animation: none; }
+.orbig .atbar { width: 72px; height: 44px; animation: barfloat 5s ease-in-out infinite; }
+.orbig.thinking { animation: none; } .orbig.thinking .atbar { animation: barrep 1.15s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes barfloat { 50% { transform: translateY(-3px); } }
+@keyframes barrep { 0%, 100% { transform: translateY(8px); } 50% { transform: translateY(-8px); } }
+.cue.big { align-items: flex-start; gap: 14px; margin: 6px 0 14px; }
+.cue.big > span:last-child { flex: 1; text-indent: 0; }
+
+/* fixes from the screen check */
+.rings3 { align-items: end; } .rcell:not(.big) { padding-bottom: 6px; } /* labels and change pills sit on one line */
+.bscores a { padding-right: 9px; } .bscores a i { top: auto; bottom: 14px; } /* the dot sits by the number, clear of "Recovery" */
+.sctabs { margin-bottom: 16px; }
+.ebig { margin-top: 0; }
+.rfstart { gap: 3px; min-height: 64px; padding: 10px 20px; align-content: center; }
+@media (prefers-reduced-motion: reduce) { #logdock.on, .orbig .atbar, .orbig.thinking .atbar { animation: none; } .dk-act > * { transform: none !important; } }
+.cue.big, .cue.big > span:last-child { text-align: left; }
+.btn.logbtn.quiet, .btn.logbtn { box-shadow: none; }
+.dk-bg { background: #141d35; }
+/* short phones: tighten everything a little so the warm-ups stay clear of the dock */
+@media (max-height: 720px) {
+  .ex.now .goal .gw .v, .ex.now .goal .gr .v { font-size: 56px; }
+  .ex.now .exhead .exname { font-size: 26px; }
+  .ex.now .toks { margin-top: 12px; } .ex.now .tok { height: 46px; }
+  .ex.now .loadrow { margin-top: 8px; min-height: 44px; padding: 4px 12px; } .ex.now .lastln { margin-top: 2px; }
+  .ex.now .warm { margin-top: 4px; } .ex.now .warm .wl { display: none; }
+  .wbar { margin-bottom: 4px; padding-bottom: 14px; } .wnote { min-height: 44px; margin-bottom: 0; }
+  .dk-txt { font-size: 14.5px; -webkit-line-clamp: 2; } .dk-say, .dk-line { min-height: 44px; }
+  #logdock { gap: 8px; padding: 10px; } .reff button { height: 44px; } .dk-act, .logbtn, .dk-rest button { height: 58px; }
+}
