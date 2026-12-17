@@ -153,6 +153,7 @@ export function strain(date = iso()) {
   const parts = [];
   for (const s of lifts()) if (s.date === date) parts.push({ k: s.title || "Lift", v: liftLoad(s) });
   for (const l of get().loads) if (l.date === date) parts.push({ k: l.label || l.kind || "Session", v: l.min * l.rpe });
+  for (const r of routineLoads(date)) parts.push(r);
   if (L.watch > L.logged) parts.push({ k: "Other Watch activity", v: Math.round(L.watch - L.logged) });
   const where = pct < target[0] ? "under" : pct > target[1] ? "over" : "in";
   return { pct, target, where, parts, load: Math.round(L.total), typical: Math.round(typical), watch: !!(healthOn(date)?.active || healthOn(date)?.exMin) };
@@ -168,6 +169,7 @@ export function energy(date = iso(), now = Date.now()) {
   const hits = [];
   for (const s of lifts()) if (s.date === date) hits.push({ t: s.endedAt || s.startedAt, v: liftLoad(s) });
   for (const l of get().loads) if (l.date === date) hits.push({ t: day0 + 18 * H, v: l.min * l.rpe });
+  for (const r of routineLoads(date)) hits.push({ t: day0 + 8 * H, v: r.v });
   const totalHit = hits.reduce((t, x) => t + x.v, 0) || 1, trainDrain = st.pct * 0.4;
   const at = (t) => {
     if (t <= wake) return start;
@@ -187,8 +189,21 @@ export function scoreHistory(kind, days = 14, date = iso()) {
 }
 
 // ── Training load (session RPE × minutes) ────────────
+// Routines you tick off (abs, PT core, leg flush) count too: about 4 minutes an exercise at the effort that routine asks for.
+// The before-bed reset is left out. Edit these numbers to make a routine weigh more or less.
+const ROUTINE_RPE = { abs: 8, ptCore: 6.5, ptCoreEasy: 5, ptLegs: 6, flush: 3.5, weekendAM: 3.5, recovery: 2.5 };
+export function routineLoads(date) {
+  const P = plan(), out = [];
+  for (const [id, S] of Object.entries(P.sessions)) {
+    if (S.kind !== "routine" || !ROUTINE_RPE[id]) continue;
+    const ticked = (get().checks[`${date}:${id}`] || []).length; if (!ticked) continue;
+    out.push({ k: S.title, v: Math.round(ticked * 4 * ROUTINE_RPE[id]) });
+  }
+  return out;
+}
 export function loadOn(date) {
   let t = 0;
+  for (const r of routineLoads(date)) t += r.v;
   for (const l of get().loads) if (l.date === date) t += l.min * l.rpe;
   for (const s of lifts()) if (s.date === date) t += liftLoad(s);
   return t;
