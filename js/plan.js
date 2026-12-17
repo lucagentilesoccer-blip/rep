@@ -158,7 +158,7 @@ export const PLAN = {
       tip: "Add weight or reps each week. Rest 45-60 s.",
       ex: [
         { id: "cable-crunch", name: "Kneeling cable crunch", reps: "3 × 10-15", group: "core" },
-        { id: "dead-bug", name: "Weighted dead bug", reps: "3 × 8 / side", group: "core" },
+        { id: "dead-bug", name: "Weighted dead bug", reps: "3 × 8", group: "core" },
         { id: "hkr-am", name: "Hanging knee raise", reps: "3 × 8-12", group: "core" },
         { id: "woodchop", name: "Cable woodchop, high to low", reps: "2 × 10 / side", group: "core" },
       ],
