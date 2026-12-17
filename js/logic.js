@@ -26,6 +26,8 @@ export function weekendKey(date) { const d = parse(date); const k = d.getDay() =
 export function dayPlan(date = iso()) {
   const P = plan(); const dow = parse(date).getDay();
   const day = { ...(P.week[dow] || {}) };
+  const pick = get().settings.amPick?.[date]; // a morning routine you switched to for this day
+  if (pick && P.sessions[pick]) day.am = pick;
   if (day.lift === "weekend") {
     const g = get().settings.games[weekendKey(date)];
     day.weekend = true; day.games = g ?? null;
