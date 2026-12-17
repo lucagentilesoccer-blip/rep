@@ -140,9 +140,17 @@ export function sleepScore(date = iso()) {
 
 // Strain: how hard today was, 0 to 100. Logged lifts and practices plus what the Watch saw, scaled to your own
 // typical training day (that lands near 55). The target band comes from recovery: more recovered, more strain.
+// Heart rate: the day's exercise minutes at an effort read from how high your heart rate went, compared with the highest
+// it has gone in the last 60 days and your resting rate. Only daily numbers come from the Watch, so this is the day's hardest effort.
+function hrLoad(date, h) {
+  if (!h.hrMax || !h.exMin) return 0;
+  let top = h.hrMax; for (let i = 1; i <= 60; i++) top = Math.max(top, healthOn(addDays(date, -i))?.hrMax || 0);
+  const rest = h.rhr || 60, f = clamp((h.hrMax - rest) / Math.max(30, top - rest), 0, 1);
+  return Math.round(h.exMin * (2 + 7 * f));
+}
 export function strainLoad(date) {
   const logged = loadOn(date), h = healthOn(date) || {};
-  const watch = h.active ? h.active * 0.9 : h.exMin ? h.exMin * 5 : 0;
+  const watch = Math.max(h.active ? h.active * 0.9 : h.exMin ? h.exMin * 5 : 0, hrLoad(date, h));
   return { logged, watch, total: Math.max(logged, watch) + 0.25 * Math.min(logged, watch) };
 }
 export function strain(date = iso()) {
@@ -154,7 +162,7 @@ export function strain(date = iso()) {
   for (const s of lifts()) if (s.date === date) parts.push({ k: s.title || "Lift", v: liftLoad(s) });
   for (const l of get().loads) if (l.date === date) parts.push({ k: l.label || l.kind || "Session", v: l.min * l.rpe });
   for (const r of routineLoads(date)) parts.push(r);
-  if (L.watch > L.logged) parts.push({ k: "Other Watch activity", v: Math.round(L.watch - L.logged) });
+  if (L.watch > L.logged) parts.push({ k: "Watch heart rate and activity", v: Math.round(L.watch - L.logged) });
   const where = pct < target[0] ? "under" : pct > target[1] ? "over" : "in";
   return { pct, target, where, parts, load: Math.round(L.total), typical: Math.round(typical), watch: !!(healthOn(date)?.active || healthOn(date)?.exMin) };
 }

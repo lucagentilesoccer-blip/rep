@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.19.5";
+const VERSION = "8.19.6";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
