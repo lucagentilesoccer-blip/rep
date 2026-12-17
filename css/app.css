@@ -1391,7 +1391,7 @@ body::after { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 .memempty { padding: 10px 12px 12px; font-size: 15px; line-height: 1.45; color: var(--fog); text-wrap: pretty; }
 .memsure { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--fog); }
 /* In a workout, nothing blurs or darkens at the bottom: the log button floats over clear content. */
-body[data-view=workout]::after { display: none; }
+body[data-view=workout]::after, body[data-view=routine]::after { display: none; }
 
 /* Finish sheet: one line on what this session gained over the last one like it (only when it did). */
 .gain { margin: 14px 2px 0; font-size: 15px; color: var(--fog); }
