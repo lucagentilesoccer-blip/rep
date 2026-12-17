@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.19.3";
+const VERSION = "8.19.4";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -925,7 +925,7 @@ function restTick() {
   $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); setTimeout(() => { if (rest.fired && rest.on) stopRest(); }, 8000);
 }
 function stopRest() { clearInterval(rest.t); rest.on = rest.fired = false; $("#rest").classList.remove("go"); restCard(); if (view === "workout") updDock(); }
-const unlockAudio = () => { Snd.route(get().settings.silent !== false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { Snd.route(get().settings.silent !== false); Snd.play(name, n); } };
+const unlockAudio = () => { Snd.route(get().settings.silent !== false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { const loud = get().settings.silent !== false; Snd.route(loud); Snd.play(name, n); if (loud) Snd.release({ tick: 200, go: 1100, pr: 2000, finish: 2500 }[name] || 1500); } };
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
 // iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
 function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
