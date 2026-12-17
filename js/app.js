@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.18.0";
+const VERSION = "8.19.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -207,7 +207,7 @@ function nodeHTML(n, date, ctx) {
   if (n.kind === "routine") {
     const S = P.sessions[n.key]; if (!S) return "";
     const t = (get().checks[`${date}:${n.key}`] || []).length;
-    return `<button class="nrow" data-act="open-routine" data-key="${n.key}">${head(S.title, `${t} of ${S.ex.length} done`)}<span class="chev">${I.chev}</span></button>`;
+    return `<button class="nrow" data-act="open-routine" data-key="${n.key}">${head(S.title, `${t} of ${S.ex.length} done`)}<span class="chev">${I.chev}</span></button>${isToday && n.label === "Morning" && !t ? `<button class="link" data-act="am-swap">Switch morning workout</button>` : ""}`;
   }
   if (n.kind === "event") {
     const ev = n.ev, lg = get().loads.filter((l) => l.date === date).find((l) => (ev ? l.ev === ev.id : true));
@@ -265,6 +265,18 @@ function hrvVs(h, date) {
 function sleepVs(h) {
   if (!h.sleep) return "sleep"; const t = plan().rules.sleepTarget || 8, d = h.sleep / 60 - t;
   return d >= -0.25 ? `<span class="tx-fresh">sleep</span>` : `<span class="${d < -1 ? "tx-drained" : "tx-steady"}">${B.shortBy(-d)}</span>`;
+}
+// Switch today's morning routine, with the one you missed yesterday at the top
+function amSwap() {
+  const P = plan(), today = iso(), y = new Date(); y.setDate(y.getDate() - 1); const yd = iso(y);
+  const cur = L.dayPlan(today).am, yk = L.dayPlan(yd).am;
+  const missed = yk && P.sessions[yk] && (get().checks[`${yd}:${yk}`] || []).length < P.sessions[yk].ex.length ? yk : null;
+  const rows = Object.entries(P.sessions).filter(([k, S2]) => S2.kind !== "lift" && k !== "nightly" && k !== cur && (/morning/i.test(S2.sub || "") || k === "recovery"))
+    .sort(([a], [b]) => (b === missed) - (a === missed));
+  const row = ([k, S2]) => `<button class="r" data-act="am-set" data-key="${k}"><span class="pip"></span><span class="grow"><span class="t">${esc(S2.title)}</span><br><span class="s">${k === missed ? "You missed this yesterday" : esc(S2.sub || "")}</span></span><span class="chev">${I.chev}</span></button>`;
+  const base = P.week[parse(today).getDay()]?.am;
+  sheet(`<h2 style="font-size:28px;margin-bottom:4px">Morning workout</h2><p class="fog sm" style="margin-bottom:10px">Today is ${esc(P.sessions[cur]?.title || "open")}. Pick another for this morning only.</p>
+    <div class="list">${rows.map(row).join("")}</div>${get().settings.amPick?.[today] && base ? `<div class="stack"><button class="btn ghost block" data-act="am-set" data-key="">Back to ${esc(P.sessions[base]?.title || "the plan")}</button></div>` : ""}`);
 }
 function otherWorkouts() {
   const P = plan(), day = L.dayPlan(iso());
@@ -1986,6 +1998,8 @@ document.addEventListener("click", (ev) => {
     case "rest-use": { const e = ask?.e || nextSet()?.e; if (!e) break; e.sets.forEach((q) => { if (!q.done) q.w = +v; }); save(); haptic(); wRender(); break; }
     case "day": haptic(); daySheet(v); break;
     case "other-workouts": otherWorkouts(); break;
+    case "am-swap": haptic(); amSwap(); break;
+    case "am-set": { const m = (D.settings.amPick ||= {}), d = iso(), k = el.dataset.key; if (k) m[d] = k; else delete m[d]; Object.keys(m).forEach((x) => { if (x < d) delete m[x]; }); save(); haptic(); closeSheet(); keepScroll(render); break; }
     case "eff": { const q = D.active.ex[+el.dataset.i].sets[+el.dataset.j]; q.rpe = q.rpe === v ? undefined : v; el.parentElement.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === q.rpe)); save(); if (q.rpe) haptic(); keepScroll(render); break; }
     case "ex-open": $(`#ex${el.dataset.i}`).classList.toggle("open"); break;
     case "set-add": { const e = D.active.ex[+el.dataset.i]; const last = e.sets[e.sets.length - 1]; e.sets.push({ w: last?.w ?? "", r: "", done: false, ghost: last?.ghost || "" }); save(); closeSheet(); wRender(); toast(`${e.sets.length} sets`); break; }
