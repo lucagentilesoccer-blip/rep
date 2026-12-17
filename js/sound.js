@@ -16,6 +16,8 @@ function ctx() {
   return ac;
 }
 // iOS only starts audio from a tap, and can park it after a call or a trip to another app ("interrupted")
+// loud = play even with the silent switch on ("playback" pauses other audio); otherwise "ambient" mixes with music and obeys the switch
+export function route(loud) { try { if (navigator.audioSession) navigator.audioSession.type = loud ? "playback" : "ambient"; } catch {} }
 export function unlock() { try { const c = ctx(); if (c.state !== "running") c.resume().catch(() => {}); } catch {} }
 
 function send(node, pan = 0) {

@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.19.2";
+const VERSION = "8.19.3";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -925,7 +925,7 @@ function restTick() {
   $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); setTimeout(() => { if (rest.fired && rest.on) stopRest(); }, 8000);
 }
 function stopRest() { clearInterval(rest.t); rest.on = rest.fired = false; $("#rest").classList.remove("go"); restCard(); if (view === "workout") updDock(); }
-const unlockAudio = Snd.unlock, sound = (name, n) => { if (get().settings.sound) Snd.play(name, n); };
+const unlockAudio = () => { Snd.route(get().settings.silent !== false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { Snd.route(get().settings.silent !== false); Snd.play(name, n); } };
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
 // iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
 function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
@@ -1706,7 +1706,7 @@ VIEWS.settings = () => {
 
     <p class="foot">For plates, list each size you own. If you only have a few of one, add how many pairs, like 45×2, 25×1, 10×2. Rep then only suggests weights you can actually load.</p>
 
-    <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Sounds")}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
+    <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Sounds")}${s.sound !== false ? sw("silent", "sound", "t-iron", "Play in silent mode") : ""}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
 
     <div class="sec">Reminders</div>${remindersBlock()}
 
