@@ -1033,6 +1033,9 @@ html { touch-action: manipulation; }
 /* Atlas chat: his replies get a soft panel so they don't read as loose text */
 .msg.at .mb > p:first-child { font-weight: 560; }
 /* ── v8 timer: a proper card, big ring, clear labels ──────────────── */
+/* outside a workout the timer card sits above the tab bar, and the page scrolls clear of it (restRoom in app.js) */
+#rest.rest { bottom: calc(var(--sab) + 12px + var(--above, 0px)); }
+body:has(#rest.on):not([data-view=workout]) #app { padding-bottom: calc(var(--sab) + 116px + var(--restroom, 0px)); }
 #rest.rest { display: grid; grid-template-columns: 1fr; gap: 0; padding: 6px 18px 16px; border-radius: 34px; align-items: stretch; }
 #rest .rgrip { justify-self: center; width: 64px; height: 22px; display: grid; place-items: center; }
 #rest .rgrip i { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .25); }
@@ -1088,17 +1091,18 @@ html { touch-action: manipulation; }
 .rfdots i { width: 12px; height: 12px; border-radius: 50%; background: rgba(255, 255, 255, .14); transition: background .3s, transform .4s var(--spring); }
 .rfdots i.on { background: var(--fresh); }
 .rfdots i.cur { background: var(--chalk); transform: scale(1.25); box-shadow: 0 0 10px rgba(245, 243, 238, .6); }
+/* phase classes are prefixed: a bare .gap is a 10px spacer and squashed the ring between holds */
 .rfring { position: relative; width: min(74vw, 280px); aspect-ratio: 1; }
 .rfring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .rfring .tr { fill: none; stroke: rgba(255, 255, 255, .08); stroke-width: 10; }
 .rfring .ar { fill: none; stroke: var(--chalk); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .12s linear, stroke .3s; filter: drop-shadow(0 0 10px rgba(245, 243, 238, .5)); }
-.rfring.hold .ar { stroke: var(--ember); filter: drop-shadow(0 0 12px rgba(255, 143, 94, .7)); }
-.rfring.gap .ar { stroke: var(--fresh); }
+.rfring.ph-hold .ar { stroke: var(--ember); filter: drop-shadow(0 0 12px rgba(255, 143, 94, .7)); }
+.rfring.ph-gap .ar { stroke: var(--fresh); }
 .rfin { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; }
 .rfin b { font-size: 68px; line-height: 1; }
 .rfin b.tickp { animation: tickp .6s var(--spring); }
 .rfk { font-size: 14px; font-weight: 700; padding: 4px 11px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
-.rfring.hold .rfk { background: var(--ember); color: var(--slate); }
+.rfring.ph-hold .rfk { background: var(--ember); color: var(--slate); }
 .rfw { font-size: 14px; color: var(--fog); }
 .rfreps { display: grid; justify-items: center; gap: 6px; margin: 20px 0; }
 .rfreps b { font-size: 96px; line-height: 1; }

@@ -71,6 +71,28 @@ for (const tab of ["today", "body", "progress", "coach"]) {
   await shot(`tab-${tab}`);
 }
 
+// A routine with a timed hold: the hold card mustn't cover the row you started it from, and guided mode's breaks
+await page.goto(BASE + "#routine/ptCore");
+await page.waitForTimeout(600);
+await tap('.check [data-act=hold]');
+await page.waitForTimeout(700);
+{
+  const covered = await page.evaluate(() => { const c = document.querySelector("#rest").getBoundingClientRect(), r = document.querySelector('.check [data-act=hold]').closest(".check").getBoundingClientRect(); return r.bottom > c.top && r.top < c.bottom; });
+  if (covered) errors.push("the hold timer covers the row it was started from");
+}
+await shot("routine-hold", false);
+await tap('#rest .rskip');
+await tap('[data-act=rf-start]');
+if (!(await visible('.rfring'))) await tap('[data-act=rf-skip]'); // past the side planks
+if (await tap('[data-act=rf-go]')) {
+  await shot("routine-get-ready", false);
+  await tap('[data-act=rf-pause]'); // start the hold now
+  await tap('[data-act=rf-pause]'); // end it early: on to switching sides
+  const ring = await page.evaluate(() => document.querySelector(".rfring")?.getBoundingClientRect().height || 0);
+  if (ring < 150) errors.push(`the timer ring is squashed between holds (${Math.round(ring)}px tall)`);
+  await shot("routine-switch-sides", false);
+}
+
 await browser.close();
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`ok: ${n} screenshots, no page errors`);
