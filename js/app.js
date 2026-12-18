@@ -933,7 +933,7 @@ function restTick() {
 function stopRest() { clearInterval(rest.t); rest.on = rest.fired = false; $("#rest").classList.remove("go"); restCard(); if (view === "workout") updDock(); }
 // Waking the audio up on a tap never takes over: it stays "ambient", so your music keeps playing.
 // Only "Play in silent mode" switches to "playback" (iOS pauses other apps for that), and only for the moment a sound plays.
-const unlockAudio = () => { Snd.route(false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { const loud = get().settings.silent !== false; Snd.route(loud); Snd.play(name, n); if (loud) Snd.release({ tick: 200, go: 1100, pr: 2000, finish: 2500 }[name] || 1500); } };
+const unlockAudio = () => { Snd.route(false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { const loud = get().settings.silent === true; Snd.route(loud); Snd.play(name, n); if (loud) Snd.release({ tick: 200, go: 1100, pr: 2000, finish: 2500 }[name] || 1500); } };
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
 // iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
 function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
