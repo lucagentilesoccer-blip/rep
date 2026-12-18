@@ -1033,6 +1033,9 @@ html { touch-action: manipulation; }
 /* Atlas chat: his replies get a soft panel so they don't read as loose text */
 .msg.at .mb > p:first-child { font-weight: 560; }
 /* ── v8 timer: a proper card, big ring, clear labels ──────────────── */
+/* outside a workout the timer card sits above the tab bar, and the page scrolls clear of it (restRoom in app.js) */
+#rest.rest { bottom: calc(var(--sab) + 12px + var(--above, 0px)); }
+body:has(#rest.on):not([data-view=workout]) #app { padding-bottom: calc(var(--sab) + 116px + var(--restroom, 0px)); }
 #rest.rest { display: grid; grid-template-columns: 1fr; gap: 0; padding: 6px 18px 16px; border-radius: 34px; align-items: stretch; }
 #rest .rgrip { justify-self: center; width: 64px; height: 22px; display: grid; place-items: center; }
 #rest .rgrip i { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .25); }

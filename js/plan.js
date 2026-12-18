@@ -133,7 +133,7 @@ export const PLAN = {
       kind: "routine", title: "PT core trio", sub: "Morning, 10 minutes",
       ex: [
         { id: "side-plank", name: "Side plank + top leg lift", reps: "3 × 8 / side", group: "core" },
-        { id: "copenhagen", name: "Modified Copenhagen plank", reps: "3 × 20 s / side", secs: 20, group: "core" },
+        { id: "copenhagen", name: "Modified Copenhagen plank", reps: "3 × 20 s / side", secs: 20, lead: 5, swap: 10, gap: 30, group: "core" },
         { id: "pallof", name: "Split-stance Pallof press", reps: "3 × 10 / side", group: "core" },
       ],
     },
@@ -141,7 +141,7 @@ export const PLAN = {
       kind: "routine", title: "PT core, easy", sub: "Morning, easy so you stay fresh",
       ex: [
         { id: "side-plank", name: "Side plank + top leg lift", reps: "2 × 8 / side", group: "core" },
-        { id: "copenhagen", name: "Modified Copenhagen plank", reps: "2 × 20 s / side", secs: 20, group: "core" },
+        { id: "copenhagen", name: "Modified Copenhagen plank", reps: "2 × 20 s / side", secs: 20, lead: 5, swap: 10, gap: 30, group: "core" },
         { id: "pallof", name: "Split-stance Pallof press", reps: "2 × 10 / side", group: "core" },
       ],
     },

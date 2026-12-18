@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.19.7";
+const VERSION = "8.20.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -894,7 +894,13 @@ const rest = { on: false, kind: "Rest", end: 0, total: 0, fired: false, t: null,
 function restCard() {
   const c = $("#rest"), away = rest.kind === "Rest", show = rest.on && (!away || view !== "workout");
   c.classList.toggle("on", show); if (show && away) c.classList.add("mini");
-  document.body.classList.toggle("holding", show && !away);
+  document.body.classList.toggle("holding", show && !away); restRoom();
+}
+// Outside a workout the card sits above the tab bar, and the page gets that much room at the bottom, so it covers nothing.
+function restRoom() {
+  const c = $("#rest"), outside = c.classList.contains("on") && view !== "workout", bar = outside && !document.body.classList.contains("focus") && $("#tabs"), above = bar ? bar.offsetHeight + 8 : 0;
+  c.style.setProperty("--above", `${above}px`);
+  document.body.style.setProperty("--restroom", outside ? `${c.offsetHeight + above + 12}px` : "0px");
 }
 // the green line under the time: one long animation the phone runs on its own, so it never steps
 function restLine() {
@@ -943,6 +949,7 @@ async function wake(on) {
 // ── ROUTINES: a morning you're walked through, not a checklist ──
 // Guided mode shows one exercise at a time. "3 × 20 s / side" becomes 6 steps (3 sets, left and right). Timed holds
 // count themselves in (3, 2, 1), hold, then roll into the other side or the next set on their own.
+// A timed exercise can set its own breaks in plan.js: lead (get ready), swap (switch sides), gap (between sets), in seconds.
 const stepsOf = (e) => { const m = String(e.reps || "").match(/^(\d+)\s*[×x]/), sets = m ? +m[1] : 1, sides = /\/\s*side|each side|per side/i.test(e.reps || "") ? 2 : 1; return { sets, sides, n: sets * sides }; };
 const repsOnly = (e) => String(e.reps || "").replace(/^\d+\s*[×x]\s*/, "").replace(/\s*\/\s*side|\s*each side/i, "") || "Go";
 let rf = null; // guided state: { key, i, step, phase: "idle" | "lead" | "hold" | "gap", end, t0 }
@@ -959,7 +966,7 @@ function rfAdvance() {
     return;
   }
   // timed: roll into the next side or set after a short breather
-  if (e.secs) { rfPhase("gap", st.sides === 2 && rf.step % 2 === 1 ? 5 : 15); } else { rf.phase = "idle"; rfDraw(); }
+  if (e.secs) { rfPhase("gap", st.sides === 2 && rf.step % 2 === 1 ? e.swap ?? 5 : e.gap ?? 15); } else { rf.phase = "idle"; rfDraw(); }
 }
 function rfPhase(phase, secs) {
   rf.phase = phase; rf.end = Date.now() + secs * 1000; rf.len = secs; rf.last = null; clearInterval(rf.timer);
@@ -980,7 +987,7 @@ function rfBodyHTML() {
   const where = `${st.sets > 1 ? `Set ${set} of ${st.sets}` : ""}${side ? `${st.sets > 1 ? ", " : ""}${side.toLowerCase()}` : ""}`;
   const C = 2 * Math.PI * 92;
   if (e.secs) {
-    const phase = rf.phase, lab = phase === "lead" ? "Get ready" : phase === "gap" ? (st.sides === 2 && rf.step % 2 ? "Switch sides" : "Breathe") : phase === "hold" ? "Hold" : "Ready";
+    const phase = rf.phase, lab = phase === "lead" ? "Get ready" : phase === "gap" ? (st.sides === 2 && rf.step % 2 ? "Switch sides" : "Rest") : phase === "hold" ? "Hold" : "Ready";
     return `${dots}<div class="rfring ${phase}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="tr"/><circle id="rfArc" cx="100" cy="100" r="92" class="ar" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${phase === "idle" ? 0 : C.toFixed(1)}"/></svg>
       <div class="rfin"><span class="rfk">${lab}</span><b class="plate" id="rfT">${phase === "idle" ? mmss(e.secs) : ""}</b><span class="rfw">${esc(where)}</span></div></div>
       ${phase === "idle" ? `<button class="btn chalk block big" data-act="rf-go">Start ${side ? side.toLowerCase() : "the hold"}</button>` : `<button class="btn block big" data-act="rf-pause">${phase === "hold" ? "End this hold early" : "Start now"}</button>`}`;
@@ -2029,15 +2036,18 @@ document.addEventListener("click", (ev) => {
       el.setAttribute("aria-checked", list.has(id)); if (list.has(id)) haptic(); const n = plan().sessions[arg].ex.length;
       $("#rcount").textContent = `${list.size} of ${n}`; if (list.size === n) toast("Routine done"); break;
     }
-    case "hold": startRest(+v, el.dataset.n, "Hold"); break;
+    case "hold": { startRest(+v, el.dataset.n, "Hold"); const row = el.closest(".check"), c = $("#rest");
+      // if the card lands on the row you tapped, scroll the row up above it
+      requestAnimationFrame(() => { const top = innerHeight - parseFloat(getComputedStyle(c).bottom) - c.offsetHeight, b = row?.getBoundingClientRect().bottom; if (b > top - 12) scrollBy({ top: b - top + 24, behavior: calm() ? "auto" : "smooth" }); });
+      break; }
     case "rf-start": rfStart(arg); scrollTo(0, 0); break;
-    case "rf-go": rfPhase("lead", 3); break;
+    case "rf-go": rfPhase("lead", plan().sessions[rf.key].ex[rf.i].lead ?? 3); break;
     case "rf-pause": if (rf.phase === "hold") { clearInterval(rf.timer); sound("go"); rfAdvance(); } else { clearInterval(rf.timer); rfPhase("hold", plan().sessions[rf.key].ex[rf.i].secs); } break;
     case "rf-next": rfAdvance(); break;
     case "rf-skip": { const S = plan().sessions[rf.key]; clearInterval(rf.timer); rf.step = stepsOf(S.ex[rf.i]).n - 1; rf.phase = "idle"; const ticks = get().checks[`${iso()}:${rf.key}`] || []; const nx = S.ex.findIndex((x, k) => k > rf.i && !ticks.includes(x.id)); if (nx < 0) { rf.phase = "done"; } else { rf.i = nx; rf.step = 0; } render(); break; }
     case "rf-exit": clearInterval(rf?.timer); rf = null; render(); break;
     case "rf-close": clearInterval(rf?.timer); rf = null; location.hash = "today"; break;
-    case "rest-mini": $("#rest").classList.toggle("mini"); haptic(); break;
+    case "rest-mini": $("#rest").classList.toggle("mini"); restRoom(); haptic(); break;
     case "back": history.length > 1 ? history.back() : (location.hash = "today"); break;
     case "load-log": loadSheet(el.dataset.ev); break;
     case "ld-kind": ld.kind = v; if (v === "game") ld.min = Math.max(ld.min, 80); reSheet("#ldBody", loadHTML()); break;
