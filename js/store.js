@@ -19,8 +19,7 @@ const blank = () => ({
     cycleStart: iso(mondayOf(new Date())),
     fullDay: true,
     sound: true,
-    silent: false,       // sounds play even with the silent switch on; iOS then pauses your music, so it's off by default
-    mixV: 1,             // set once silent went to off by default (8.19.7)
+    silent: true,        // sounds play even with the silent switch on; iOS pauses other apps' music for each one
     wake: true,
     games: {},           // { "2026-12-05": 0|1|2 } weekend game count per weekend
     about: "",           // "About me" for Ask Claude. Stays on this phone.
@@ -39,10 +38,7 @@ function load() {
     if (!raw) return blank();
     const d = JSON.parse(raw);
     const b = blank();
-    const settings = { ...b.settings, ...(d.settings || {}) };
-    // 8.19.7: "Play in silent mode" used to be on for everyone, and it paused music on every rest. Off once, then it's your call.
-    if (!(d.settings || {}).mixV) { settings.silent = false; settings.mixV = 1; }
-    return { ...b, ...d, settings };
+    return { ...b, ...d, settings: { ...b.settings, ...(d.settings || {}) } };
   } catch {
     return blank();
   }
