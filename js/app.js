@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.19.6";
+const VERSION = "8.19.7";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -925,7 +925,9 @@ function restTick() {
   $(".rskip").textContent = "Done"; $("#rest").classList.add("go"); setTimeout(() => { if (rest.fired && rest.on) stopRest(); }, 8000);
 }
 function stopRest() { clearInterval(rest.t); rest.on = rest.fired = false; $("#rest").classList.remove("go"); restCard(); if (view === "workout") updDock(); }
-const unlockAudio = () => { Snd.route(get().settings.silent !== false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { const loud = get().settings.silent !== false; Snd.route(loud); Snd.play(name, n); if (loud) Snd.release({ tick: 200, go: 1100, pr: 2000, finish: 2500 }[name] || 1500); } };
+// Waking the audio up on a tap never takes over: it stays "ambient", so your music keeps playing.
+// Only "Play in silent mode" switches to "playback" (iOS pauses other apps for that), and only for the moment a sound plays.
+const unlockAudio = () => { Snd.route(false); Snd.unlock(); }, sound = (name, n) => { if (get().settings.sound) { const loud = get().settings.silent !== false; Snd.route(loud); Snd.play(name, n); if (loud) Snd.release({ tick: 200, go: 1100, pr: 2000, finish: 2500 }[name] || 1500); } };
 // iOS 18+ gives a haptic tap when a switch control toggles; Android uses vibrate.
 // iOS buzzes when a switch toggles, so tap a hidden one; then hand focus back so VoiceOver and keyboards keep their place
 function haptic() { try { navigator.vibrate?.(12); const f = document.activeElement, h = $("#hap"); h?.click(); if (h?.contains(document.activeElement)) { if (f && f !== document.body) f.focus({ preventScroll: true }); else document.activeElement.blur(); } } catch {} }
@@ -1690,7 +1692,7 @@ VIEWS.settings = () => {
   const remOn = R.on && pushOK() && Notification.permission === "granted";
   const link = (href, k, tone, label, val = "") => `<a class="r" href="${href}">${ico(k, tone)}<span class="grow t">${label}</span>${val ? `<span class="s">${val}</span>` : ""}<span class="chev">${I.chev}</span></a>`;
   const act = (a, k, tone, label, val = "", extra = "") => `<button class="r" data-act="${a}"${extra}>${ico(k, tone)}<span class="grow t">${label}</span>${val ? `<span class="s">${val}</span>` : ""}<span class="chev">${I.chev}</span></button>`;
-  const sw = (key, k, tone, label) => `<div class="fld">${ico(k, tone)}<span class="grow">${label}</span><button class="switch" role="switch" aria-checked="${!!s[key]}" data-act="toggle" data-v="${key}" aria-label="${label}"></button></div>`;
+  const sw = (key, k, tone, label, sub) => `<div class="fld">${ico(k, tone)}<span class="grow">${label}${sub ? `<span class="xs fog sub">${sub}</span>` : ""}</span><button class="switch" role="switch" aria-checked="${!!s[key]}" data-act="toggle" data-v="${key}" aria-label="${label}"></button></div>`;
   const chip = (tone, t) => `<span class="st"><i class="dot ${tone}"></i>${t}</span>`;
   return `<header class="top"><button class="orb glass" data-act="back" aria-label="Back">${I.back}</button></header>
     <h1 style="margin:0 4px 10px">Settings</h1>
@@ -1706,7 +1708,7 @@ VIEWS.settings = () => {
 
     <p class="foot">For plates, list each size you own. If you only have a few of one, add how many pairs, like 45×2, 25×1, 10×2. Rep then only suggests weights you can actually load.</p>
 
-    <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Sounds")}${s.sound !== false ? sw("silent", "sound", "t-iron", "Play in silent mode") : ""}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
+    <div class="sec">During workouts</div><div class="list">${sw("sound", "sound", "t-iron", "Sounds")}${s.sound !== false ? sw("silent", "sound", "t-iron", "Play in silent mode", "Pauses your music when a sound plays") : ""}${sw("wake", "sun", "t-iron", "Keep screen awake")}</div>
 
     <div class="sec">Reminders</div>${remindersBlock()}
 

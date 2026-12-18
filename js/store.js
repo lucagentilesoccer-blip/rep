@@ -19,7 +19,7 @@ const blank = () => ({
     cycleStart: iso(mondayOf(new Date())),
     fullDay: true,
     sound: true,
-    silent: true,        // sounds play even with the silent switch on (pauses music while they play)
+    silent: true,        // sounds play even with the silent switch on; iOS pauses other apps' music for each one
     wake: true,
     games: {},           // { "2026-12-05": 0|1|2 } weekend game count per weekend
     about: "",           // "About me" for Ask Claude. Stays on this phone.
