@@ -83,7 +83,7 @@ await page.waitForTimeout(700);
 await shot("routine-hold", false);
 await tap('#rest .rskip');
 await tap('[data-act=rf-start]');
-for (let k = 0; k < 3 && !(await visible('.rfring')); k++) await tap('[data-act=rf-next]');
+if (!(await visible('.rfring'))) await tap('[data-act=rf-skip]'); // past the side planks
 if (await tap('[data-act=rf-go]')) {
   await shot("routine-get-ready", false);
   await tap('[data-act=rf-pause]'); // start the hold now
