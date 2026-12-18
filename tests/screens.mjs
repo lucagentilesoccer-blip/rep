@@ -88,6 +88,8 @@ if (await tap('[data-act=rf-go]')) {
   await shot("routine-get-ready", false);
   await tap('[data-act=rf-pause]'); // start the hold now
   await tap('[data-act=rf-pause]'); // end it early: on to switching sides
+  const ring = await page.evaluate(() => document.querySelector(".rfring")?.getBoundingClientRect().height || 0);
+  if (ring < 150) errors.push(`the timer ring is squashed between holds (${Math.round(ring)}px tall)`);
   await shot("routine-switch-sides", false);
 }
 

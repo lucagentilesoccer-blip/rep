@@ -988,7 +988,7 @@ function rfBodyHTML() {
   const C = 2 * Math.PI * 92;
   if (e.secs) {
     const phase = rf.phase, lab = phase === "lead" ? "Get ready" : phase === "gap" ? (st.sides === 2 && rf.step % 2 ? "Switch sides" : "Rest") : phase === "hold" ? "Hold" : "Ready";
-    return `${dots}<div class="rfring ${phase}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="tr"/><circle id="rfArc" cx="100" cy="100" r="92" class="ar" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${phase === "idle" ? 0 : C.toFixed(1)}"/></svg>
+    return `${dots}<div class="rfring ph-${phase}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" class="tr"/><circle id="rfArc" cx="100" cy="100" r="92" class="ar" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${phase === "idle" ? 0 : C.toFixed(1)}"/></svg>
       <div class="rfin"><span class="rfk">${lab}</span><b class="plate" id="rfT">${phase === "idle" ? mmss(e.secs) : ""}</b><span class="rfw">${esc(where)}</span></div></div>
       ${phase === "idle" ? `<button class="btn chalk block big" data-act="rf-go">Start ${side ? side.toLowerCase() : "the hold"}</button>` : `<button class="btn block big" data-act="rf-pause">${phase === "hold" ? "End this hold early" : "Start now"}</button>`}`;
   }
