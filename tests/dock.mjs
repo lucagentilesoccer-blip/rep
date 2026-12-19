@@ -72,6 +72,17 @@ await rate("solid"); await log(); assert.ok(await resting());
 await page.waitForTimeout(2600); assert.equal(await resting(), false); assert.match(await btn(), /Log set 2/);
 // 7. finishing early from the header still offers the rating
 await tap("[data-act=w-finish].wfin"); assert.ok(await page.locator(".sheet [data-act=eff]").first().isVisible());
+// 8. a bodyweight lift reads BW, not "?"; a weighted lift with no weight yet still asks; the dial starts at BW and can add weight
+const bwSets = (n) => Array.from({ length: n }, () => set("", 10));
+await start([ex("t-row", "Row", 60, 1), ex("knee-raise", "Hanging knee raise", 60, 2, { reps: "10", target: null, sets: bwSets(2) }), ex("t-fly", "Fly", 60, 1, { target: null, sets: bwSets(1) })]);
+await log(); await tap("#logdock [data-act=rest-skip]");
+assert.equal((await page.locator(".ex.now .gw .v").first().textContent()).trim(), "BW"); assert.equal(await page.locator(".ex.now .gw small").count(), 0, "no lb after BW");
+await tap(".ex.now .gw"); assert.equal((await page.locator(".dialv").first().textContent()).trim(), "BW"); assert.match(await page.locator("[data-act=dial-ok]").first().textContent(), /Use bodyweight/);
+await tap("[data-act=dial-adj][data-v='1']"); assert.match(await page.locator(".dialv").first().textContent(), /^5\s*lb/);
+await tap("[data-act=dial-adj][data-v='-1']"); assert.equal((await page.locator(".dialv").first().textContent()).trim(), "BW");
+await tap(".sheet [data-act=close]");
+await log(); await tap("#logdock [data-act=rest-skip]"); await log(); await tap("#logdock [data-act=rest-skip]");
+assert.equal((await page.locator(".ex.now .gw .v").first().textContent()).trim(), "?", "a weighted lift with no weight still asks");
 
 await browser.close();
 assert.deepEqual(errors, []);

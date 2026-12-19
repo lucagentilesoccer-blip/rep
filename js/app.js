@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.20.0";
+const VERSION = "8.21.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -422,6 +422,8 @@ const plateTone = (p) => ({ 45: "p45", 35: "p35", 25: "p25", 10: "p10", 5: "p5",
 const plateGlyphs = (side) => side.length ? `<span class="pgs">${side.map((p) => `<i class="pg ${plateTone(p)}">${p}</i>`).join("")}</span>` : `<span class="fog sm">Empty bar</span>`;
 // Rep ranges read with an en dash (6–10), the typographic range mark.
 const repsTxt = (e) => esc(String(e.reps).replace(/\s/g, "").replace(/(\d)-(\d)/g, "$1–$2"));
+// a bodyweight lift: flagged bw in the library, or every set last time was logged without a weight. Its empty weight reads BW, not "?".
+const bwLift = (e) => !e.bar && !!(e.bw || EXERCISES[e.id]?.bw || (e.prev?.sets?.length && e.prev.sets.every((q) => !+q.w)));
 // what the next set of an exercise will be: what you set, else what you did on the set before, else Atlas's target
 function setPlan(e, j) {
   const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
@@ -492,7 +494,7 @@ function exHTML(e, i) {
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
-    : `<div class="goal ${String(tw).length + String(sp.r).length > 5 ? "long" : ""}" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">?</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+    : `<div class="goal ${String(tw).length + String(sp.r).length > 5 ? "long" : ""}" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : bwLift(e) ? "Bodyweight" : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : bwLift(e) ? `<span class="v">BW</span>` : `<span class="v ph">?</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
 </div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
@@ -750,11 +752,13 @@ function dialHTML() {
   else { const lo = L.lowRep(e.reps), hi = L.topRep(e.reps); for (let r = lo; r <= hi && picks.length < 6; r++) if (r > 0) picks.push([r, ""]); }
   picks = picks.filter(([p], k, arr) => p != null && p !== "" && arr.findIndex(([q]) => q === p) === k);
   const pm = f === "w" && e.bar && v ? B.plateMath(v) : null;
+  // on a bodyweight lift, 0 reads BW; + adds weight (a belt or a vest), − back to 0 is bodyweight again
+  const bw = f === "w" && !v && bwLift(e), wl = (p) => (!+p && bwLift(e) ? "BW" : p);
   return `<div class="nk" style="text-align:center">${esc(e.name)}, set ${j + 1}${s.done ? ", logged" : ""}</div>
-    <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${v}<small>${f === "w" ? "lb" : "reps"}</small></span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
+    <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${bw ? "BW" : `${v}<small>${f === "w" ? "lb" : "reps"}</small>`}</span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
     ${pm ? `<div class="dialplates">${plateGlyphs(pm.side)}<span class="fog sm">${pm.side.length ? "each side" : ""}</span></div>` : ""}
-    ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${p}</b></button>`).join("")}</div>` : ""}
-    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
+    ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${f === "w" ? wl(p) : p}</b></button>`).join("")}</div>` : ""}
+    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${bw ? "bodyweight" : `${v} ${f === "w" ? "lb" : "reps"}`}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
 }
 function dialAdj(dir) {
   const e = get().active.ex[dial.i];
