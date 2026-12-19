@@ -432,7 +432,7 @@ const bwLift = (e) => !e.bar && !!(e.bw || EXERCISES[e.id]?.bw || (e.prev?.sets?
 function setPlan(e, j) {
   const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
   const ghost = s.ghost ? s.ghost.split("×") : [];
-  const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : "";
+  const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : bwLift(e) ? 0 : ""; // bodyweight logs as BW, no "pick a weight" first
   const hi = L.topRep(e.reps), pred = w !== "" ? L.predictReps(e, w, j, get().active?.date) : null;
   const r = s.r !== "" && s.r != null ? +s.r : pred != null ? (hi ? Math.min(hi, pred) : pred) : ghost[1] ? +ghost[1] : hi || "";
   return { w, r, pred };
