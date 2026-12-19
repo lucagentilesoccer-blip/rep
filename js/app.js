@@ -115,18 +115,21 @@ const nodeTime = (mins) => { const t = clockOf(mins).replace(/:00/, ""), m = t.m
 const clockOf = (mins) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // the last lift saved on a day the plan has no lift (a "Train anyway" or different workout)
-const extraLift = (date) => { const P = plan(); return get().sessions.filter((q) => q.date === date && P.sessions[q.key]?.kind === "lift").pop()?.key || null; };
+// the lift you actually logged on a day, whichever workout it was. Today follows it: a switched workout shows as what you did, and done.
+const liftOn = (date) => get().sessions.filter((q) => q.date === date && q.kind === "lift").pop() || null;
 function dayNodes(date) {
   const P = plan(), day = L.dayPlan(date), s = get().settings, R = s.reminders || {}, nodes = [];
   const checksDone = (key) => { const S = P.sessions[key]; return S ? (get().checks[`${date}:${key}`] || []).length >= S.ex.length : false; };
   if (day.am && P.sessions[day.am]) nodes.push({ kind: "routine", key: day.am, at: hhmm(s.morningAt || "07:00"), label: "Morning", done: checksDone(day.am) });
   const S = day.lift ? P.sessions[day.lift] : null;
   const liftAt = day.weekend ? hhmm("11:00") : hhmm(R.lift || "15:30");
-  if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
-  else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
-  else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
-  else if (extraLift(date)) nodes.push({ kind: "lift", key: extraLift(date), at: liftAt, label: day.weekend ? "Today" : "After school", done: true }); // trained on a rest day: show what you did, not "Rest day"
-  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
+  const did = liftOn(date);
+  if (S && S.kind !== "lift") nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
+  // logged a lift today (the planned one or one you switched to, even on a rest day): the day shows what you did, completed
+  if (did) nodes.push({ kind: "lift", key: did.key, sid: did.id, at: liftAt + (S && S.kind !== "lift" ? 1 : 0), label: day.weekend ? "Today" : "After school", done: true });
+  else if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: false });
+  else if (!S && day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
+  else if (!S && !(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
   else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
@@ -191,10 +194,11 @@ function nodeHTML(n, date, ctx) {
   const P = plan(), s = get().settings, isToday = date === iso();
   const head = (title, sub) => `<div class="nk">${esc(n.label)}</div><div class="nt">${esc(title)}</div>${sub ? `<div class="ns">${sub}</div>` : ""}`;
   if (n.kind === "lift") {
-    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
+    const logged = n.done && (get().sessions.find((q) => q.id === n.sid) || liftOn(date));
+    if ((!isToday || ctx.compact) && logged) { const ex = logged.ex.filter((e) => e.log !== false && e.sets.some((x) => x.done)); return head(logged.title, `${ex.reduce((t, e) => t + e.sets.filter((x) => x.done).length, 0)} sets logged`) + `<ul class="lifts">${ex.map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets.filter((x) => x.done).length}×${e.sets.filter((x) => x.done).map((x) => x.r).join(",")}</span></li>`).join("")}</ul>`; }
+    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; if (!S) return head("Lift", ""); return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
-    const logged = n.done && get().sessions.filter((q) => q.date === date && q.key === n.key).pop();
-    if (logged) return `<div class="nk"><span class="stamp">Done today</span></div><!--card--><div class="liftcard">${mastHTML(ctx.w?.title || P.sessions[n.key].title)}${doneBodyHTML(logged)}
+    if (logged) return `<div class="nk"><span class="stamp">Completed</span></div><!--card--><div class="liftcard">${mastHTML(logged.title || P.sessions[n.key]?.title || "Lift")}${doneBodyHTML(logged)}
       <button class="link" data-act="checkin" data-key="${n.key}">Log another session</button><button class="link" data-act="other-workouts">Do a different workout</button></div>`;
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase, `
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
@@ -2174,8 +2178,8 @@ Sync.setWidgetSource(() => {
   const date = iso(), r = B.readiness(date), P = plan(), ls = L.lifts(), set = get().settings;
   const addD = (k) => iso(new Date(parse(date).getTime() + k * 864e5 + 3600e3));
   const days = Array.from({ length: 7 }, (_, k) => {
-    const d = addD(k), day = L.dayPlan(d), S = day.lift ? P.sessions[day.lift] : null;
-    return { date: d, title: S ? S.title : day.weekend && day.games == null ? "Weekend" : "Rest day", kind: S?.kind === "lift" ? "lift" : S ? "routine" : "rest", lifts: S?.kind === "lift" ? S.ex.filter((e) => e.sets).length : 0, am: day.am ? P.sessions[day.am]?.title || null : null, after: !day.weekend };
+    const d = addD(k), day = L.dayPlan(d), S = day.lift ? P.sessions[day.lift] : null, did = liftOn(d); // a switched workout shows as the one you did
+    return { date: d, title: did ? did.title : S ? S.title : day.weekend && day.games == null ? "Weekend" : "Rest day", kind: did || S?.kind === "lift" ? "lift" : S ? "routine" : "rest", lifts: did ? did.ex.filter((e) => e.sets.some((x) => x.done)).length : S?.kind === "lift" ? S.ex.filter((e) => e.sets).length : 0, am: day.am ? P.sessions[day.am]?.title || null : null, after: !day.weekend };
   });
   // today's lifts with the weights Rep would suggest, for the large widget
   const today = L.dayPlan(date), TS = today.lift ? P.sessions[today.lift] : null;

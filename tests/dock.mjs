@@ -80,9 +80,21 @@ assert.equal((await page.locator(".ex.now .gw .v").first().textContent()).trim()
 await tap(".ex.now .gw"); assert.equal((await page.locator(".dialv").first().textContent()).trim(), "BW"); assert.match(await page.locator("[data-act=dial-ok]").first().textContent(), /Use bodyweight/);
 await tap("[data-act=dial-adj][data-v='1']"); assert.match(await page.locator(".dialv").first().textContent(), /^5\s*lb/);
 await tap("[data-act=dial-adj][data-v='-1']"); assert.equal((await page.locator(".dialv").first().textContent()).trim(), "BW");
-await tap(".sheet [data-act=close]");
+await tap("#scrim [data-act=close]:visible");
 await log(); await tap("#logdock [data-act=rest-skip]"); await log(); await tap("#logdock [data-act=rest-skip]");
 assert.equal((await page.locator(".ex.now .gw .v").first().textContent()).trim(), "?", "a weighted lift with no weight still asks");
+// 9. a switched workout: Today shows the one you did, as completed, even when the plan said something else
+await page.evaluate(async () => { const S = await import(new URL("js/store.js", location.href).href); S.get().active = null; S.save(); location.hash = "today"; });
+const did = await page.evaluate(async () => {
+  const S = await import(new URL("js/store.js", location.href).href), L = await import(new URL("js/logic.js", location.href).href);
+  const P = S.plan(), planned = L.dayPlan(S.iso()).lift, key = Object.keys(P.sessions).find((k) => P.sessions[k].kind === "lift" && k !== planned && k !== "minimum");
+  S.get().sessions.push({ id: "switched", date: S.iso(), key, kind: "lift", title: P.sessions[key].title, startedAt: Date.now() - 3e6, endedAt: Date.now(), notes: "", ex: [{ id: "t-press", name: "Press", group: "upper", muscles: ["chest"], log: true, reps: "6-8", sets: [{ w: 100, r: 8, done: true }] }] });
+  S.save(); return P.sessions[key].title;
+});
+await page.reload(); await page.waitForTimeout(1500);
+assert.equal((await page.locator(".liftcard .mast").first().textContent()).replace(/\s+/g, " ").trim(), did);
+assert.match(await page.locator(".node.n-lift .stamp").first().textContent(), /Completed/);
+assert.equal(await page.locator(".liftcard [data-act=len]").count(), 0, "no Start workout plan once it's done");
 
 await browser.close();
 assert.deepEqual(errors, []);
