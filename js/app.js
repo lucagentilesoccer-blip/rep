@@ -11,7 +11,7 @@ import * as Sync from "./sync.js";
 import * as Learn from "./learn.js";
 import * as Snd from "./sound.js";
 
-const VERSION = "8.20.0";
+const VERSION = "8.21.0";
 const $ = (s, r = document) => r.querySelector(s);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -115,18 +115,21 @@ const nodeTime = (mins) => { const t = clockOf(mins).replace(/:00/, ""), m = t.m
 const clockOf = (mins) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
 const nowMins = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 // the last lift saved on a day the plan has no lift (a "Train anyway" or different workout)
-const extraLift = (date) => { const P = plan(); return get().sessions.filter((q) => q.date === date && P.sessions[q.key]?.kind === "lift").pop()?.key || null; };
+// the lift you actually logged on a day, whichever workout it was. Today follows it: a switched workout shows as what you did, and done.
+const liftOn = (date) => get().sessions.filter((q) => q.date === date && q.kind === "lift").pop() || null;
 function dayNodes(date) {
   const P = plan(), day = L.dayPlan(date), s = get().settings, R = s.reminders || {}, nodes = [];
   const checksDone = (key) => { const S = P.sessions[key]; return S ? (get().checks[`${date}:${key}`] || []).length >= S.ex.length : false; };
   if (day.am && P.sessions[day.am]) nodes.push({ kind: "routine", key: day.am, at: hhmm(s.morningAt || "07:00"), label: "Morning", done: checksDone(day.am) });
   const S = day.lift ? P.sessions[day.lift] : null;
   const liftAt = day.weekend ? hhmm("11:00") : hhmm(R.lift || "15:30");
-  if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: get().sessions.some((q) => q.date === date && q.key === day.lift) });
-  else if (S) nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
-  else if (day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
-  else if (extraLift(date)) nodes.push({ kind: "lift", key: extraLift(date), at: liftAt, label: day.weekend ? "Today" : "After school", done: true }); // trained on a rest day: show what you did, not "Rest day"
-  else if (!(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
+  const did = liftOn(date);
+  if (S && S.kind !== "lift") nodes.push({ kind: "session", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone(day.lift) });
+  // logged a lift today (the planned one or one you switched to, even on a rest day): the day shows what you did, completed
+  if (did) nodes.push({ kind: "lift", key: did.key, sid: did.id, at: liftAt + (S && S.kind !== "lift" ? 1 : 0), label: day.weekend ? "Today" : "After school", done: true });
+  else if (S?.kind === "lift") nodes.push({ kind: "lift", key: day.lift, at: liftAt, label: day.weekend ? "Today" : "After school", done: false });
+  else if (!S && day.weekend && day.games == null) nodes.push({ kind: "games", at: liftAt, label: "Weekend" });
+  else if (!S && !(date === iso() && get().active)) nodes.push({ kind: "rest", at: liftAt, label: day.weekend ? "Today" : "After school", done: checksDone("recovery") }); // a workout in progress replaces "Rest day" (its banner sits above)
   const evs = eventsOn(date), logged = get().loads.filter((l) => l.date === date);
   if (evs.length) evs.forEach((ev) => { const t = new Date(ev.start); nodes.push({ kind: "event", ev, at: t.getHours() * 60 + t.getMinutes(), label: ev.kind === "game" ? "Game" : "Practice", done: logged.some((l) => l.ev === ev.id) }); });
   else if (day.night && !/^(free|off|rest|nothing)/i.test(day.night)) nodes.push({ kind: "event", at: hhmm("19:00"), label: "Tonight", title: day.night, done: logged.length > 0, loose: true });
@@ -191,10 +194,11 @@ function nodeHTML(n, date, ctx) {
   const P = plan(), s = get().settings, isToday = date === iso();
   const head = (title, sub) => `<div class="nk">${esc(n.label)}</div><div class="nt">${esc(title)}</div>${sub ? `<div class="ns">${sub}</div>` : ""}`;
   if (n.kind === "lift") {
-    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
+    const logged = n.done && (get().sessions.find((q) => q.id === n.sid) || liftOn(date));
+    if ((!isToday || ctx.compact) && logged) { const ex = logged.ex.filter((e) => e.log !== false && e.sets.some((x) => x.done)); return head(logged.title, `${ex.reduce((t, e) => t + e.sets.filter((x) => x.done).length, 0)} sets logged`) + `<ul class="lifts">${ex.map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets.filter((x) => x.done).length}×${e.sets.filter((x) => x.done).map((x) => x.r).join(",")}</span></li>`).join("")}</ul>`; }
+    if (!isToday || ctx.compact) { const S = P.sessions[n.key]; if (!S) return head("Lift", ""); return head(S.title, `${S.ex.filter((e) => e.sets).length} lifts`) + `<ul class="lifts">${S.ex.filter((e) => e.sets).map((e) => `<li><span class="nm">${esc(e.name)}</span><span></span><span class="sc plate">${e.sets}×${repsTxt(e)}</span></li>`).join("")}</ul>`; }
     // today's lift breaks out of the timeline column: the label stays on the line, the card gets the full width
-    const logged = n.done && get().sessions.filter((q) => q.date === date && q.key === n.key).pop();
-    if (logged) return `<div class="nk"><span class="stamp">Done today</span></div><!--card--><div class="liftcard">${mastHTML(ctx.w?.title || P.sessions[n.key].title)}${doneBodyHTML(logged)}
+    if (logged) return `<div class="nk"><span class="stamp">Completed</span></div><!--card--><div class="liftcard">${mastHTML(logged.title || P.sessions[n.key]?.title || "Lift")}${doneBodyHTML(logged)}
       <button class="link" data-act="checkin" data-key="${n.key}">Log another session</button><button class="link" data-act="other-workouts">Do a different workout</button></div>`;
     return `<div class="nk">${n.done ? `<span class="stamp">Done today</span>` : esc(n.label)}</div><!--card--><div class="liftcard">${mastHTML(ctx.w.title)}${liftBodyHTML(ctx.w, ctx.phase, `
       <div class="seg glass pill sl" role="group" aria-label="Session length" style="--i:${s.fullDay ? 0 : 1}"><button data-act="len" data-v="1" aria-pressed="${s.fullDay}">Full session</button><button data-act="len" data-v="0" aria-pressed="${!s.fullDay}">Short on time</button></div>
@@ -422,11 +426,13 @@ const plateTone = (p) => ({ 45: "p45", 35: "p35", 25: "p25", 10: "p10", 5: "p5",
 const plateGlyphs = (side) => side.length ? `<span class="pgs">${side.map((p) => `<i class="pg ${plateTone(p)}">${p}</i>`).join("")}</span>` : `<span class="fog sm">Empty bar</span>`;
 // Rep ranges read with an en dash (6–10), the typographic range mark.
 const repsTxt = (e) => esc(String(e.reps).replace(/\s/g, "").replace(/(\d)-(\d)/g, "$1–$2"));
+// a bodyweight lift: flagged bw in the library, or every set last time was logged without a weight. Its empty weight reads BW, not "?".
+const bwLift = (e) => !e.bar && !!(e.bw || EXERCISES[e.id]?.bw || (e.prev?.sets?.length && e.prev.sets.every((q) => !+q.w)));
 // what the next set of an exercise will be: what you set, else what you did on the set before, else Atlas's target
 function setPlan(e, j) {
   const s = e.sets[j] || {}, before = e.sets.slice(0, j).filter((q) => q.done).pop();
   const ghost = s.ghost ? s.ghost.split("×") : [];
-  const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : "";
+  const w = s.w !== "" && s.w != null ? +s.w : before ? +before.w : e.target != null ? e.target : ghost[0] && ghost[0] !== "BW" ? +ghost[0] : bwLift(e) ? 0 : ""; // bodyweight logs as BW, no "pick a weight" first
   const hi = L.topRep(e.reps), pred = w !== "" ? L.predictReps(e, w, j, get().active?.date) : null;
   const r = s.r !== "" && s.r != null ? +s.r : pred != null ? (hi ? Math.min(hi, pred) : pred) : ghost[1] ? +ghost[1] : hi || "";
   return { w, r, pred };
@@ -492,7 +498,7 @@ function exHTML(e, i) {
   const ssTop = e.ss && a.ex[i + 1], ssBot = a.ex[i - 1]?.ss;
   // the number you tap: weight and reps for the set you're on
   const nums = simple ? `<div class="goal"><span class="gr plate">${e.sets.length}<small>×</small>${repsTxt(e)}</span></div>`
-    : `<div class="goal ${String(tw).length + String(sp.r).length > 5 ? "long" : ""}" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : `<span class="v ph">?</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
+    : `<div class="goal ${String(tw).length + String(sp.r).length > 5 ? "long" : ""}" role="group" aria-label="Set ${cur + 1}"><button class="gw plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="w" aria-label="${tw ? `Weight ${tw} lb` : bwLift(e) ? "Bodyweight" : "Weight not set"}, change">${tw ? `<span class="v">${tw}</span><small>lb</small>` : bwLift(e) ? `<span class="v">BW</span>` : `<span class="v ph">?</span><small>lb</small>`}</button><span class="gx" aria-hidden="true">×</span><button class="gr plate" data-act="dial" data-i="${i}" data-j="${cur}" data-f="r" aria-label="${sp.r} reps, change"><span class="v">${sp.r || "?"}</span></button>
 </div><div class="gm">${gmLine(e)}</div>`;
   const tokens = e.sets.map((s, j) => {
     const st = s.done ? "done" : j === cur ? "cur" : "";
@@ -750,11 +756,13 @@ function dialHTML() {
   else { const lo = L.lowRep(e.reps), hi = L.topRep(e.reps); for (let r = lo; r <= hi && picks.length < 6; r++) if (r > 0) picks.push([r, ""]); }
   picks = picks.filter(([p], k, arr) => p != null && p !== "" && arr.findIndex(([q]) => q === p) === k);
   const pm = f === "w" && e.bar && v ? B.plateMath(v) : null;
+  // on a bodyweight lift, 0 reads BW; + adds weight (a belt or a vest), − back to 0 is bodyweight again
+  const bw = f === "w" && !v && bwLift(e), wl = (p) => (!+p && bwLift(e) ? "BW" : p);
   return `<div class="nk" style="text-align:center">${esc(e.name)}, set ${j + 1}${s.done ? ", logged" : ""}</div>
-    <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${v}<small>${f === "w" ? "lb" : "reps"}</small></span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
+    <div class="stepper big"><button data-act="dial-adj" data-v="-1" aria-label="${f === "w" ? "Lighter" : "One less rep"}">−</button><span class="dialv plate">${bw ? "BW" : `${v}<small>${f === "w" ? "lb" : "reps"}</small>`}</span><button data-act="dial-adj" data-v="1" aria-label="${f === "w" ? "Heavier" : "One more rep"}">+</button></div>
     ${pm ? `<div class="dialplates">${plateGlyphs(pm.side)}<span class="fog sm">${pm.side.length ? "each side" : ""}</span></div>` : ""}
-    ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${p}</b></button>`).join("")}</div>` : ""}
-    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${v} ${f === "w" ? "lb" : "reps"}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
+    ${picks.length ? `<div class="chips dialpicks">${picks.map(([p, l]) => `<button class="chip" data-act="dial-set" data-v="${p}" aria-pressed="${p === v}">${l ? `<span class="fog">${l}</span> ` : ""}<b class="plate">${f === "w" ? wl(p) : p}</b></button>`).join("")}</div>` : ""}
+    <div class="stack"><button class="btn chalk block" data-act="dial-ok">Use ${bw ? "bodyweight" : `${v} ${f === "w" ? "lb" : "reps"}`}${f === "w" && !s.done && e.sets.length > j + 1 ? (j === 0 ? " for every set" : " from here on") : ""}</button><button class="btn ghost block" data-act="close">Cancel</button></div>`;
 }
 function dialAdj(dir) {
   const e = get().active.ex[dial.i];
@@ -2170,8 +2178,8 @@ Sync.setWidgetSource(() => {
   const date = iso(), r = B.readiness(date), P = plan(), ls = L.lifts(), set = get().settings;
   const addD = (k) => iso(new Date(parse(date).getTime() + k * 864e5 + 3600e3));
   const days = Array.from({ length: 7 }, (_, k) => {
-    const d = addD(k), day = L.dayPlan(d), S = day.lift ? P.sessions[day.lift] : null;
-    return { date: d, title: S ? S.title : day.weekend && day.games == null ? "Weekend" : "Rest day", kind: S?.kind === "lift" ? "lift" : S ? "routine" : "rest", lifts: S?.kind === "lift" ? S.ex.filter((e) => e.sets).length : 0, am: day.am ? P.sessions[day.am]?.title || null : null, after: !day.weekend };
+    const d = addD(k), day = L.dayPlan(d), S = day.lift ? P.sessions[day.lift] : null, did = liftOn(d); // a switched workout shows as the one you did
+    return { date: d, title: did ? did.title : S ? S.title : day.weekend && day.games == null ? "Weekend" : "Rest day", kind: did || S?.kind === "lift" ? "lift" : S ? "routine" : "rest", lifts: did ? did.ex.filter((e) => e.sets.some((x) => x.done)).length : S?.kind === "lift" ? S.ex.filter((e) => e.sets).length : 0, am: day.am ? P.sessions[day.am]?.title || null : null, after: !day.weekend };
   });
   // today's lifts with the weights Rep would suggest, for the large widget
   const today = L.dayPlan(date), TS = today.lift ? P.sessions[today.lift] : null;

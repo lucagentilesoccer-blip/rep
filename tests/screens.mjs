@@ -33,10 +33,11 @@ await page.waitForSelector("#app > *", { timeout: 15000 });
 await shot("today");
 await shot("today-top", false);
 
-// Start today's lift, or pick one from "Do a different workout" on a rest day.
+// Start today's lift, or pick one from "Do a different workout" on a rest day. A game or free day
+// (Saturday) has neither, so open a lift day in the week strip and use its "Do this one today".
 if (!(await tap('[data-act=checkin]'))) {
-  await tap('[data-act=other-workouts]');
-  await tap('.sheet [data-act=checkin]');
+  if (await tap('[data-act=other-workouts]')) await tap('.sheet [data-act=checkin]');
+  else { await tap('.week .wd.lift'); await page.waitForTimeout(400); await tap('.sheet [data-act=checkin]'); }
 }
 await shot("checkin", false);
 await tap('.sheet [data-act=ci-go]');
